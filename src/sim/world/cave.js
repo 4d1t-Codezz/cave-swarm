@@ -138,7 +138,9 @@ export function reachable(c, cell) { // every map cell a drone could ever get to
 }
 // Places where a tunnel could fall in: along each tunnel, away from the chambers.
 export function weakSpots(c) { const out = []; for (const T of c.tunnels) for (let i = 1; i < T.length - 1; i++) for (const u of [0, 0.5]) { const p = T[i].map((v, k) => v + (T[i + 1][k] - v) * u); if (dist(c, p[0], p[1], p[2]) < 0.5 || c.rooms.some(o => Math.hypot((p[0] - o.x) / (o.rx + 3), (p[1] - o.y) / (o.ry + 3), (p[2] - o.z) / (o.rz + 3)) < 1)) continue; if (Math.hypot(p[0] - c.start[0], p[1] - c.start[1]) < 14 || out.some(o => Math.hypot(p[0] - o.at[0], p[1] - o.at[1], p[2] - o.at[2]) < 11)) continue; out.push({ at: p.slice(0, 3), r: p[3] + 2.6 }); } return out; }
-export function collapse(c, { at, r }) { // fills a stretch of tunnel with boulders
+export function collapse(c, { at, r }) { // fills a stretch of tunnel with boulders, and returns which bits of it used to be air
+  const was = new Set();
   const R = r + 1.5, lo = at.map(v => Math.max(0, Math.floor((v - R) / CELL))), hi = at.map((v, i) => Math.min([NX, NY, NZ][i] - 1, Math.ceil((v + R) / CELL)));
-  for (let k = lo[2]; k <= hi[2]; k++) for (let j = lo[1]; j <= hi[1]; j++) for (let i = lo[0]; i <= hi[0]; i++) { const x = i * CELL, y = j * CELL, z = k * CELL, d = Math.hypot(x - at[0], y - at[1], z - at[2]) - r + 0.8 * Math.sin(x * 1.9) * Math.sin(y * 2.1 + 1) * Math.sin(z * 2.3 + 2), n = i + j * SY + k * SZ; if (d * Q * 0.8 < c.D[n]) c.D[n] = Math.round(Math.max(-4, d * 0.8) * Q); }
+  for (let k = lo[2]; k <= hi[2]; k++) for (let j = lo[1]; j <= hi[1]; j++) for (let i = lo[0]; i <= hi[0]; i++) { const x = i * CELL, y = j * CELL, z = k * CELL, d = Math.hypot(x - at[0], y - at[1], z - at[2]) - r + 0.8 * Math.sin(x * 1.9) * Math.sin(y * 2.1 + 1) * Math.sin(z * 2.3 + 2), n = i + j * SY + k * SZ; if (d * Q * 0.8 < c.D[n]) { if (d < 0 && c.D[n] > 0) was.add(n); c.D[n] = Math.round(Math.max(-4, d * 0.8) * Q); } }
+  return (x, y, z) => was.has(Math.round(x / CELL) + Math.round(y / CELL) * SY + Math.round(z / CELL) * SZ);
 }

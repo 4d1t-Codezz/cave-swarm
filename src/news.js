@@ -2,7 +2,7 @@
 import { Heat, CAM } from './sim/brain/heat.js';
 const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), num = v => Math.round(v).toLocaleString('en-US');
 export class News {
-  constructor(sim) { this.sim = sim; this.all = new Heat(sim.team, sim.team); this.said = []; this.down = []; this.told = []; this.caved = sim.drones.map(() => 0); this.out = []; this.gone = []; }
+  constructor(sim) { this.sim = sim; this.all = new Heat(sim.team, sim.team); this.said = []; this.down = []; this.told = []; this.out = []; this.gone = []; }
   say(text, who = -1) { this.out.push({ t: this.sim.t, text, who }); }
   kill(i) { const { sim } = this, d = sim.drones[i]; if (d.down || sim.t < d.go) return; sim.kill(i); }
   check() {
@@ -12,9 +12,9 @@ export class News {
     sim.drones.forEach((d, i) => {
       if (d.down && !this.down[i]) { this.down[i] = true; const h = Math.max(...sim.drones.filter(o => o !== d && !o.down).map(o => o.brain.map.have[i]), sim.base.map.have[i]), L = d.brain.map.logs[i]; let lost = 0; for (let k = h; k < d.brain.map.have[i]; k++) if ((L[k] & 3) === 1) lost++;
         this.say({ broken: `Drone ${i + 1} is down`, battery: `Drone ${i + 1} ran out of battery`, buried: `Drone ${i + 1} was buried` }[d.down.why] + (lost > 20 ? `. ${num(lost)} cubic metres it had not shared yet are lost with it` : '. The others already had its whole map'), i); if (d.brain.goal && d.brain.mode === 'explore') this.gone.push({ i, at: d.brain.goal.at.slice(), t: sim.t }); }
-      if (!d.down && d.brain.map.caved > this.caved[i]) { const f = sim.fallen.findIndex(q => !q.seen && far(q.at, d.pos) < 45); if (f >= 0) { sim.fallen[f].seen = true; this.say(`Drone ${i + 1} noticed a tunnel has fallen in`, i); } } this.caved[i] = d.brain.map.caved;
+      if (!d.down && sim.t > d.go) for (const f of sim.fallen) if (!f.seen && far(f.at, d.pos) < 40 + f.r) { const { dir, range, n } = d.scan; let k = 0; for (let j = 0; j < n; j++) if (range[j] > 0) { const L = range[j] + 0.3; if (f.rubble(d.pos[0] + dir[j * 3] * L, d.pos[1] + dir[j * 3 + 1] * L, d.pos[2] + dir[j * 3 + 2] * L)) k++; } if (k > 12) { f.seen = true; this.say(`Drone ${i + 1}'s laser has hit the fallen rock`, i); } }
     });
-    sim.drones.forEach((d, i) => { const L = this.tell ||= [], on = !d.down && d.brain.mode === 'tell'; if (!on) L[i] = null; else if (!L[i]) L[i] = { t: sim.t }; else if (!L[i].said && sim.t - L[i].t > 3) { L[i].said = true; const p = d.brain.news.people; this.say(`Drone ${i + 1} is taking ${p ? p === 1 ? 'word of a missing person' : `word of ${p} missing people` : 'its map'} back to the base`, i); } });
+    sim.drones.forEach((d, i) => { const L = this.tell ||= [], on = !d.down && d.brain.mode === 'tell'; if (!on) L[i] = null; else if (!L[i]) L[i] = { t: sim.t }; else if (!L[i].said && sim.t - L[i].t > 3) { L[i].said = true; const p = d.brain.news.people; if (!p && sim.t - (this.ran ?? -99) < 30) return; if (!p) this.ran = sim.t; this.say(`Drone ${i + 1} is taking ${p ? p === 1 ? 'word of a missing person' : `word of ${p} missing people` : 'its map'} back to the base`, i); } });
     this.gone = this.gone.filter(g => { const d = sim.drones.find(d => !d.down && d.brain.mode === 'explore' && d.brain.goal && far(d.brain.goal.at, g.at) < 7); if (d) this.say(`Drone ${d.id + 1} is taking over where drone ${g.i + 1} was heading`, d.id); return !d && sim.t - g.t < 120; });
   }
   take() { const o = this.out; this.out = []; return o; }

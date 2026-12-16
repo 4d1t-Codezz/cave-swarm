@@ -6,11 +6,12 @@ import { placePeople, photo } from './world/people.js';
 import { CAM } from './brain/heat.js';
 import { Base } from './brain/base.js';
 import { Brain } from './brain/brain.js';
+import { BEST } from './brain/choose.js';
 
 export const DT = 0.05, MAP_CELL = 1, TEAM = 6;
 
 export class Sim {
-  constructor({ seed = 1, team = TEAM, cave = null, gap = 1.1, people = 5, method = 'nearest', tune = {}, radio = true } = {}) {
+  constructor({ seed = 1, team = TEAM, cave = null, gap = 1.1, people = 5, method = BEST, tune = {}, radio = true } = {}) {
     this.radio = radio; // radio: false means rock and distance do not block it (a reference case in the benchmark, never the demo)
     this.cave = cave || makeCave(seed); this.r = rng(seed * 104729 + 7); this.t = 0; this.tick = 0; this.team = team; const s = this.cave.start, grid = { n: SIZE.map(v => v / MAP_CELL), cell: MAP_CELL };
     this.start = s;
@@ -42,7 +43,8 @@ export class Sim {
     this.tick++; this.t = this.tick * DT;
   }
   kill(i, why = 'broken') { const d = this.drones[i]; if (d.down || this.t < d.go) return; d.down = { why, t: this.t }; d.drop = 1; d.photo = null; }
-  cave_in(k) { const w = this.weak[k]; if (!w) return; collapse(this.cave, w); this.fallen.push({ ...w, t: this.t }); for (const d of this.drones) if (!d.down && this.t >= d.go && dist(this.cave, ...d.pos) < -0.2) { this.kill(d.id, 'buried'); d.drop = 0; } this.truth = reachable(this.cave, MAP_CELL); }
+  cave_in(k) { const w = this.weak[k]; if (!w) return; const rubble = collapse(this.cave, w); this.fallen.push({ ...w, t: this.t, rubble }); // rubble: for the news feed only, no drone is given it
+    for (const d of this.drones) if (!d.down && this.t >= d.go && dist(this.cave, ...d.pos) < -0.2) { this.kill(d.id, 'buried'); d.drop = 0; } this.truth = reachable(this.cave, MAP_CELL); }
   // Scoring and display only. None of this is passed to a brain.
   coverage() { const T = this.truth, M = this.drones.map(d => d.brain.map.state); let n = 0; for (const i of T) for (const m of M) if (m[i]) { n++; break; } return n / T.length; }
   knows(m, s) { if (m === s) return this.t; const h = this.drones[m].brain.map.have[s], { lens, times } = this.drones[s]; if (!h || !lens.length) return -1; let lo = 0, hi = lens.length - 1; if (lens[hi] <= h) return times[hi]; while (lo < hi) { const q = (lo + hi + 1) >> 1; if (lens[q] <= h) lo = q; else hi = q - 1; } return times[lo]; } // how recent drone m's copy of drone s's map is

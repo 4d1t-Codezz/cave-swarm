@@ -2,13 +2,13 @@
 // Files in brain/ must not import anything from world/. test/nocheat.test.mjs checks this.
 import { MyMap, FREE, ROCK } from './map.js';
 import { flood, pathTo, openings, lookout } from './planner.js';
-import { METHODS, TUNE } from './choose.js';
+import { METHODS, TUNE, BEST } from './choose.js';
 import { Heat } from './heat.js';
 
 const SPARE = 0.06; // share of the battery it never plans to use
 
 export class Brain {
-  constructor({ id, team, grid, home, method = 'nearest', tune = {} }) {
+  constructor({ id, team, grid, home, method = BEST, tune = {} }) {
     this.method = method; this.tune = { ...TUNE, ...tune }; this.bids = null; this.told = new Int32Array(team); this.toldPeople = []; this.lastBase = null; // told, toldPeople: what the base is known to have, heard from the base or passed on by teammates
     this.id = id; this.map = new MyMap(grid, id, team); this.heat = new Heat(id, team); this.home = home; this.charge = 1; this.perM = 0.00103; this.homeCost = null; this.homeAt = -1; this.views = []; this.tired = []; this.need = 0; this.givenUp = new Uint8Array(this.map.N); this.avoid = new Uint8Array(this.map.N); this.best = 1e9; this.since = 0; // avoid: places where it got stuck, so routes through them cost more
     this.mates = new Array(team + 1).fill(null); this.goal = null; this.path = []; this.mode = 'start'; this.next = 0; this.push = [0, 0, 0]; this.still = 0; this.ref = home.slice(); this.left = 0; this.want = [0, 0, 0];

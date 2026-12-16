@@ -1,6 +1,6 @@
 # How it works, in plain language
 
-Covers what exists now (steps 1 and 2). Updated as parts are added.
+Covers what exists now (steps 1 to 3). Updated as parts are added.
 
 **The opening.** Six steps before the full run, each one idea: the laser, choosing where to go, rock blocking radio, trading maps, telling a person from a warm rock, and nobody being in charge. It is the same simulation and the same drone code as the full run. The opening only decides when drones launch and when time pauses, so it can stop at a good moment. It always uses cave 44, picked because two drones lose contact, meet again and find someone quickly there. Every number is counted from the run. "How it works" reopens it.
 
@@ -10,7 +10,15 @@ Covers what exists now (steps 1 and 2). Updated as parts are added.
 
 **Each drone's own map.** Space is split into 1 metre boxes, each one unknown, free or rock. Beams that pass through a box mark it free. Three hits mark it rock.
 
-**Where to go next ("frontier exploration").** A frontier is a free box next to an unknown one, so it is the edge of what the drone knows. The drone groups frontiers into openings, finds the cheapest safe route to each, and picks the nearest one that no teammate has said it is taking. When no openings are left, it flies home.
+**Where to go next ("frontier exploration").** A frontier is a free box next to an unknown one, so it is the edge of what the drone knows. The drone groups frontiers into openings and finds the cheapest safe route to each. Once a second it picks one. How it picks is the interesting part, and there are five versions to compare:
+
+1. *Every drone for itself.* The nearest opening, ignoring where teammates are going.
+2. *Nearest free opening.* The nearest one no teammate has claimed by radio.
+3. *Biggest promise ("information gain").* From each opening it looks out in 120 directions through its own map and adds up the blank space before any known rock. That is a guess at how much new cave it would see. A big guess is worth a longer trip.
+4. *Auction.* Drones in radio contact send each other their ten best scores. Each one then works through the same list: best bid first, that drone gets that opening, openings close by lose value, next. They all do the same sum, so they agree without a boss. Out of contact, two can still pick the same place.
+5. *Auction with a messenger.* A map is no use if it never gets out. So "take the news back to the base" is one more job in the auction. It is worth more the more unreported map a drone is carrying, and a lot more if it knows of a person. Drones pass on what the base has already been told, so two do not carry the same news if they have been in touch.
+
+Ride along with a drone to see its short list: the openings it is weighing up, how far each one is, and which ones a teammate has taken.
 
 **Talking.** Radio works up to 60 m and through at most 2 m of rock. In contact, two drones compare notes and send only the map pieces the other lacks. A drone can also pass on what it heard from a third. Out of contact, they can waste time exploring the same place.
 
@@ -30,7 +38,27 @@ Covers what exists now (steps 1 and 2). Updated as parts are added.
 
 **No cheating.** The drones' code (`src/sim/brain`) cannot load the true cave (`src/sim/world`). Tests check this. The strongest one fills every part of the cave no drone has seen with solid rock and replays the flight: the paths are identical to the last digit. Another collapses a tunnel nobody is looking at and checks that no drone changes course until a laser hits the rubble. A third covers the heat cameras and checks that nobody is found.
 
-**How well it does so far.** Measured once on caves 201 to 224, which were not used for tuning or fixing anything. All 24 were fully mapped. The team reported 106 of 120 people and mistook 2 warm rocks for people. Two of 144 drones were lost, both out of battery in cave 216, which has a tight gap they kept bumping into. Runs took 2 to 5.5 minutes of cave time. Run it yourself: `sh tools/dev/many.sh 201 224`. A fuller comparison of methods comes in step 3.
+**Which way of deciding works best.** Every method flew the same 40 caves (501 to 540) once, with the same seeds. None of those caves had been flown before, and the settings were fixed on 12 other caves first. The rule for picking a winner was written down in `bench/PLAN.md` before the test: the soonest the base knows 90% of the cave, unless that method clearly reports fewer people. Brackets are 95% ranges.
+
+| Method | Base knows 90% (s) | Drones mapped 90% (s) | Everyone home (s) | People reported | False alarms | Drones lost | Space mapped twice |
+|---|---|---|---|---|---|---|---|
+| Every drone for itself | 152 (142 to 165) | 93 (82 to 105) | 292 (258 to 327) | 166 of 200 | 1 | 1 of 240 | 33% |
+| Nearest free opening | 143 (134 to 154) | 81 (73 to 91) | 293 (263 to 324) | 174 of 200 | 2 | 0 of 240 | 33% |
+| Biggest promise | 146 (133 to 161) | 74 (61 to 90) | 280 (245 to 318) | 168 of 200 | 5 | 0 of 240 | 45% |
+| Auction | 137 (131 to 143) | **67 (61 to 73)** | 286 (248 to 325) | 176 of 200 | 6 | 0 of 240 | 47% |
+| **Auction with a messenger** | **112 (103 to 121)** | 73 (67 to 79) | 289 (258 to 324) | 169 of 200 | 8 | 2 of 240 | 45% |
+
+*What it shows.* The auction with a messenger wins, so it is what the demo uses. Cave by cave, the base knew 90% sooner than with "nearest free opening" by 30 seconds (21 to 41), and sooner than with the plain auction by 25 seconds (18 to 33). So most of the gain comes from making news a job, not from the auction itself.
+
+*What it does not show.* It did not find more people or get everyone home sooner: those differences are small enough to be luck. It also has costs. Flying home with news slows the mapping a little, so the plain auction mapped faster. And it had the most false alarms and lost drones of the five, though the counts are too small to say whether that is the method or chance.
+
+*What goes wrong.* About one person in seven is missed, whichever method is used. Both lost drones got wedged in a tight gap and ran their batteries flat there. That weakness is not fixed yet. In 2 of the 40 messenger missions somebody was still flying when the clock stopped at ten minutes. Those count as ten minutes.
+
+*Two reference points*, on the first 20 of those caves. If rock did not block radio, the base would know 90% after 59 seconds (53 to 64), so the rock costs about 53 seconds (41 to 65) even for the best method. One drone alone needs 383 seconds (346 to 422), and three need 182 (157 to 210).
+
+*Limits.* These are computer-made caves of one general kind, with drones that know exactly where they are. The numbers compare the methods with each other. They do not predict how real drones would do.
+
+*Check it yourself.* `node bench/report.mjs test` rebuilds the table from the raw missions in `bench/results/test.jsonl`. `node bench/run.mjs test 501 540 nearest,messenger` flies any that are missing from that file.
 
 **Tight gaps.** The map is made of 1 metre boxes, so a narrow gap can look like solid rock. If a drone can see cave beyond but knows no way there, it tries gaps that its laser beams pass through.
 

@@ -1,6 +1,6 @@
 // Proof that the drones cannot see the true cave, checked three ways.
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs';
-import { Sim } from '../src/sim/sim.js'; import { makeCave, CELL, SIZE } from '../src/sim/world/cave.js'; import { Brain } from '../src/sim/brain/brain.js';
+import { Sim } from '../src/sim/sim.js'; import { makeCave, CELL, SIZE } from '../src/sim/world/cave.js'; import { Brain } from '../src/sim/brain/brain.js'; import { flood } from '../src/sim/brain/planner.js'; import { News } from '../src/news.js';
 
 test('brain files import only other brain files', () => {
   const dir = new URL('../src/sim/brain/', import.meta.url);
@@ -15,9 +15,12 @@ test('nothing handed to a brain leads back to the true cave', () => {
 });
 
 test('drones do not know a tunnel fell in until a laser hits the rubble', () => {
-  const a = new Sim({ seed: 4 }), b = new Sim({ seed: 4 }); while (a.t < 60) { a.step(); b.step(); } let best = -1, far = 0; b.weak.forEach((w, k) => { const d = Math.min(...b.drones.map(q => Math.hypot(...q.pos.map((v, i) => v - w.at[i])))); if (b.drones.some(q => q.brain.map.state[q.brain.map.index(...w.at)] === 1) && d > far) { far = d; best = k; } }); b.cave_in(best); const w = b.weak[best];
+  const a = new Sim({ seed: 4 }), b = new Sim({ seed: 4 }); while (a.t < 60) { a.step(); b.step(); } let best = -1, far = 0; b.weak.forEach((w, k) => { const d = Math.min(...b.drones.map(q => Math.hypot(...q.pos.map((v, i) => v - w.at[i])))); if (b.drones.some(q => q.brain.map.state[q.brain.map.index(...w.at)] === 1) && d > far) { far = d; best = k; } }); const w = b.weak[best], news = new News(b);
+  // Does this drone's own map still have a way from the base to the middle of that tunnel?
+  const open = d => { const m = d.brain.map, [x, y, z] = d.brain.home; let h = m.index(x, y, z + 1.6); if (m.state[h] !== 1) h += m.nb.find(o => m.state[h + o] === 1) || 0; return flood(m, h, new Uint8Array(m.N)).cost[m.index(...w.at)] < 1e9; }, knew = b.drones.filter(open); b.cave_in(best);
   let same = 0, hit = false; while (!hit && b.t < 260 && !b.done()) { a.step(); b.step(); for (const d of b.drones) { const { dir, range, n } = d.scan; for (let i = 0; i < n && !hit; i++) if (range[i] > 0 && Math.hypot(...d.pos.map((v, k) => v + dir[i * 3 + k] * range[i] - w.at[k])) < w.r + 2.5) hit = true; } if (!hit) { assert.deepEqual(b.drones.map(d => d.pos), a.drones.map(d => d.pos)); same++; } }
-  assert.ok(same > 5 && hit, `same for ${same} ticks, seen ${hit}`); while (b.t < 300 && !b.done()) b.step(); assert.ok(b.drones.some(d => d.brain.map.state[d.brain.map.index(...w.at.map((v, k) => v))] !== 1 || d.brain.map.caved > 0), 'nobody ever noticed');
+  assert.ok(same > 5 && hit, `same for ${same} ticks, seen ${hit}`); while (b.t < 400 && !b.done()) { b.step(); if (b.tick % 4 === 0) news.check(); }
+  assert.ok(knew.length, 'nobody had mapped the way there before it fell'); assert.ok(knew.some(d => !open(d)), 'nobody ever noticed'); assert.equal(news.take().filter(q => q.text.includes('fallen rock')).length, 1);
 });
 
 test('changing rock that nobody has seen yet changes nothing the drones do', () => {
