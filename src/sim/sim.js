@@ -10,12 +10,13 @@ import { Brain } from './brain/brain.js';
 export const DT = 0.05, MAP_CELL = 1, TEAM = 6;
 
 export class Sim {
-  constructor({ seed = 1, team = TEAM, cave = null, gap = 1.1, people = 5 } = {}) {
+  constructor({ seed = 1, team = TEAM, cave = null, gap = 1.1, people = 5, method = 'nearest', tune = {}, radio = true } = {}) {
+    this.radio = radio; // radio: false means rock and distance do not block it (a reference case in the benchmark, never the demo)
     this.cave = cave || makeCave(seed); this.r = rng(seed * 104729 + 7); this.t = 0; this.tick = 0; this.team = team; const s = this.cave.start, grid = { n: SIZE.map(v => v / MAP_CELL), cell: MAP_CELL };
     this.start = s;
     this.drones = Array.from({ length: team }, (_, i) => {
       const a = i / team * 6.283 + 0.4, home = this.pad(s, a);
-      return { id: i, pos: home.slice(), vel: [0, 0, 0], acc: [0, 0, 0], bumps: 0, charge: 1, swaps: 0, down: null, photo: null, worst: 0, flown: 0, go: 0.6 + i * gap, scan: newScan(i * 1.3), brain: new Brain({ id: i, team, grid, home }), lens: [], times: [] };
+      return { id: i, pos: home.slice(), vel: [0, 0, 0], acc: [0, 0, 0], bumps: 0, charge: 1, swaps: 0, down: null, photo: null, worst: 0, flown: 0, go: 0.6 + i * gap, scan: newScan(i * 1.3), brain: new Brain({ id: i, team, grid, home, method, tune }), lens: [], times: [] };
     });
     this.links = []; this.up = []; this.truth = reachable(this.cave, MAP_CELL); this.onScan = null; this.eyes = rng(seed * 31 + 5); this.base = new Base({ team, grid, at: [s[0], s[1], s[2] + 1.2] }); this.warm = placePeople(this.cave, seed, people, this.truth); this.weak = weakSpots(this.cave); this.fallen = []; this.reports = [];
   }
@@ -35,7 +36,7 @@ export class Sim {
     }
     if (this.tick % 5 === 0) { // four times a second, whoever is in contact swaps news
       this.links = []; const up = D.filter(d => d.lens.length && !d.down).map(d => ({ id: d.id, pos: d.pos, brain: d.brain })); up.push({ id: this.team, pos: this.base.at, brain: this.base }); const hi = up.map(d => d.brain.hello(t));
-      for (let i = 0; i < up.length; i++) for (let j = i + 1; j < up.length; j++) if (canTalk(this.cave, up[i].pos, up[j].pos)) { this.links.push([up[i].id, up[j].id]); const a = up[i].brain.reply(hi[j]), b = up[j].brain.reply(hi[i]); up[i].brain.hear(hi[j], b); up[j].brain.hear(hi[i], a); }
+      for (let i = 0; i < up.length; i++) for (let j = i + 1; j < up.length; j++) if (!this.radio || canTalk(this.cave, up[i].pos, up[j].pos)) { this.links.push([up[i].id, up[j].id]); const a = up[i].brain.reply(hi[j]), b = up[j].brain.reply(hi[i]); up[i].brain.hear(hi[j], b); up[j].brain.hear(hi[i], a); }
     }
     if (this.tick % 5 === 0) for (const s of this.base.heat.spots) if (s.is === 'person' && !this.reports.some(r => Math.hypot(r.at[0] - s.at[0], r.at[1] - s.at[1], r.at[2] - s.at[2]) < 4)) this.reports.push({ at: s.at.slice(), t: this.t }); // once the base has been told, it cannot be taken back
     this.tick++; this.t = this.tick * DT;

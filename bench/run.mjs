@@ -1,0 +1,8 @@
+// Runs every method on the same caves, three missions at a time, at low priority. Safe to stop and start: finished missions are kept.
+// node bench/run.mjs <set> <first cave> <last cave> <method[,method...]>    results go to bench/results/<set>.jsonl
+import { spawn } from 'node:child_process'; import { existsSync, readFileSync } from 'node:fs'; import os from 'node:os'; import { fileURLToPath } from 'node:url'; import { VARIANTS } from './variants.mjs';
+const [set, a, b, names] = process.argv.slice(2), file = fileURLToPath(new URL(`results/${set}.jsonl`, import.meta.url)), done = new Set(existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').filter(Boolean).map(l => { const q = JSON.parse(l); return q.name + '/' + q.seed; }) : []), jobs = [];
+for (let seed = +a; seed <= +b; seed++) for (const name of names.split(',')) { if (!VARIANTS[name]) throw Error('unknown method ' + name); if (!done.has(name + '/' + seed)) jobs.push({ name, seed, opt: VARIANTS[name] }); }
+const total = jobs.length, t0 = Date.now(); let n = 0; console.log(`${total} missions to fly, ${done.size} already done`);
+const next = () => { const j = jobs.shift(); if (!j) return; const p = spawn(process.execPath, [fileURLToPath(new URL('one.mjs', import.meta.url)), file, JSON.stringify([j])], { stdio: 'inherit', windowsHide: true }); try { os.setPriority(p.pid, os.constants.priority.PRIORITY_LOW); } catch {} p.on('exit', c => { n++; if (c) console.log('FAILED', j.name, j.seed, 'code', c); if (n % 10 === 0 || n === total) console.log(`${n}/${total} after ${((Date.now() - t0) / 60000).toFixed(1)} min`); next(); }); };
+for (let k = 0; k < 3; k++) next();

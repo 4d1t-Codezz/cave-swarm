@@ -1,0 +1,5 @@
+// Quick table while tuning: mean of each measure, and the paired difference from the first method named.
+import { readFileSync } from 'node:fs'; import { measures, paired } from './stats.mjs';
+const [set, ref = 'nearest'] = process.argv.slice(2), R = readFileSync(new URL(`results/${set}.jsonl`, import.meta.url), 'utf8').trim().split('\n').map(JSON.parse), by = {}; for (const r of R) (by[r.name] ||= {})[r.seed] = measures(r);
+const K = ['t90', 'base90', 'end', 'people', 'early', 'wait', 'wrong', 'twice', 'flown', 'lost']; console.log('method'.padEnd(24), 'n ', K.map(k => k.padStart(13)).join(''));
+for (const [name, q] of Object.entries(by)) { const S = Object.keys(q); console.log(name.padEnd(24), String(S.length).padEnd(2), K.map(k => { const m = S.reduce((a, s) => a + q[s][k], 0) / S.length, f = v => Math.abs(v) >= 50 ? v.toFixed(0) : v.toFixed(2); if (name === ref || !by[ref]) return f(m).padStart(13); const p = paired(S.filter(s => by[ref][s]).map(s => q[s][k] - by[ref][s][k])); return (f(m) + (p.lo > 0 ? '+' : p.hi < 0 ? '-' : ' ') + `(${f(p.mean)})`).padStart(13); }).join('')); }

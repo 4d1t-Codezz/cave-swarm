@@ -120,10 +120,12 @@ export function normal(c, x, y, z, o) { // direction pointing from the rock into
   const h = 0.3, a = dist(c, x + h, y, z) - dist(c, x - h, y, z), b = dist(c, x, y + h, z) - dist(c, x, y - h, z), d = dist(c, x, y, z + h) - dist(c, x, y, z - h), l = Math.hypot(a, b, d) || 1; o[0] = a / l; o[1] = b / l; o[2] = d / l; return o;
 }
 export function ray(c, x, y, z, dx, dy, dz, max) { // distance along a laser beam to the first rock, or -1 if nothing within max
-  let t = 0, d = 0, pt = 0;
+  const D = c.D; let t = 0, d = 0, pt = 0; x /= CELL; y /= CELL; z /= CELL; const ex = dx / CELL, ey = dy / CELL, ez = dz / CELL;
   for (let s = 0; s < 160; s++) {
-    d = dist(c, x + dx * t, y + dy * t, z + dz * t);
-    if (d < 0.02) { if (d < 0) { let lo = pt, hi = t; for (let i = 0; i < 6; i++) { const m = (lo + hi) / 2; if (dist(c, x + dx * m, y + dy * m, z + dz * m) > 0) lo = m; else hi = m; } t = hi; } return t <= max ? t : -1; }
+    const X = x + ex * t, Y = y + ey * t, Z = z + ez * t;
+    if (!(X > 0 && Y > 0 && Z > 0 && X < NX - 1 && Y < NY - 1 && Z < NZ - 1)) d = -1;
+    else { const i = X | 0, j = Y | 0, k = Z | 0, u = X - i, v = Y - j, w = Z - k, n = i + j * SY + k * SZ, m = n + SZ, a = D[n], b = D[n + SY], e = D[m], f = D[m + SY], p = a + (D[n + 1] - a) * u, q = e + (D[m + 1] - e) * u, P = p + (b + (D[n + SY + 1] - b) * u - p) * v, R = q + (f + (D[m + SY + 1] - f) * u - q) * v; d = (P + (R - P) * w) / Q; }
+    if (d < 0.02) { if (d < 0) { x *= CELL; y *= CELL; z *= CELL; let lo = pt, hi = t; for (let i = 0; i < 6; i++) { const m = (lo + hi) / 2; if (dist(c, x + dx * m, y + dy * m, z + dz * m) > 0) lo = m; else hi = m; } t = hi; } return t <= max ? t : -1; }
     pt = t; t += d * 0.75 + 0.02; if (t > max) return -1;
   }
   return t;

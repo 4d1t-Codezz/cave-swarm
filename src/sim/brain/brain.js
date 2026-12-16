@@ -1,13 +1,15 @@
 // A drone's mind. It is handed its own position, its own laser returns and any radio messages, and nothing else.
 // Files in brain/ must not import anything from world/. test/nocheat.test.mjs checks this.
 import { MyMap, FREE, ROCK } from './map.js';
-import { flood, pathTo, openings, nearestOpening, lookout } from './planner.js';
+import { flood, pathTo, openings, lookout } from './planner.js';
+import { METHODS, TUNE } from './choose.js';
 import { Heat } from './heat.js';
 
 const SPARE = 0.06; // share of the battery it never plans to use
 
 export class Brain {
-  constructor({ id, team, grid, home }) {
+  constructor({ id, team, grid, home, method = 'nearest', tune = {} }) {
+    this.method = method; this.tune = { ...TUNE, ...tune }; this.bids = null; this.told = new Int32Array(team); this.toldPeople = []; this.lastBase = null; // told, toldPeople: what the base is known to have, heard from the base or passed on by teammates
     this.id = id; this.map = new MyMap(grid, id, team); this.heat = new Heat(id, team); this.home = home; this.charge = 1; this.perM = 0.00103; this.homeCost = null; this.homeAt = -1; this.views = []; this.tired = []; this.need = 0; this.givenUp = new Uint8Array(this.map.N); this.avoid = new Uint8Array(this.map.N); this.best = 1e9; this.since = 0; // avoid: places where it got stuck, so routes through them cost more
     this.mates = new Array(team + 1).fill(null); this.goal = null; this.path = []; this.mode = 'start'; this.next = 0; this.push = [0, 0, 0]; this.still = 0; this.ref = home.slice(); this.left = 0; this.want = [0, 0, 0];
     this.near = Array.from({ length: 5 }, () => new Float32Array(7200)); this.nearN = [0, 0, 0, 0, 0]; this.turn = 0;
@@ -38,15 +40,21 @@ export class Brain {
     for (const o of list) want.push(o);
     for (const o of this.heat.spots) { // skip it if the team has already looked from nine places up close, or a teammate is on it
       if (o.is !== 'maybe' || o.views >= 9 || this.mates.some((m, k) => m && m.goal && t - m.t < 45 && (k < this.id || this.mode !== 'check') && Math.hypot(m.goal[0] - o.at[0], m.goal[1] - o.at[1], m.goal[2] - o.at[2]) < 8) || this.tired.some(q => Math.hypot(q[0] - o.at[0], q[1] - o.at[1], q[2] - o.at[2]) < 2.6)) continue; const v = lookout(map, f, o.at, this.views); if (v) want.push(v); else if (o.d < 9) this.tired.push(o.at.slice()); } // warm spots worth a closer look
+    const tell = this.method === 'messenger' && !this.cut && this.errand(map, f, h); if (tell) want.push(tell);
     let out = false; const ok = want.filter(o => { const b = H[o.cell] < 1e9 ? H[o.cell] / 10 : o.cost + back; o.home = b; if (this.cut) return true; const trip = (o.cost + b) * perM + SPARE + 0.02; if (trip < this.charge) return true; if (2 * b * perM + SPARE + 0.04 < 1) out = true; return false; }); // can it get there and home again?
     if (mode === 'charge' ? !this.cut : !this.cut && this.charge < this.need + 0.015) return this.goHome('charge', f, h, back, atHome, t, mode);
-    const pick = nearestOpening(ok, this.mates, t, g); this.ok = ok;
-    if (pick) { if (pick.spot && this.mode !== 'check') this.views = this.views.slice(-24); this.mode = pick.spot ? 'check' : 'explore'; this.goal = pick; this.path = pathTo(f, pick.cell); this.dist = pick.cost; }
+    this.bids = null; const pick = METHODS[this.method](ok, this, t, g); this.ok = ok;
+    if (pick) { if (pick.spot && this.mode !== 'check') this.views = this.views.slice(-24); this.mode = pick.spot ? 'check' : pick.tell ? 'tell' : 'explore'; this.goal = pick; this.path = pathTo(f, pick.cell); this.dist = pick.cost; }
     else {
       if (t < this.born + 5) { this.mode = 'start'; this.goal = null; this.path = []; return; } // just took off: hover and look around first
       return this.goHome(out && this.charge < 0.9 ? 'charge' : 'return', f, h, back, atHome, t, mode);
     }
     this.track(mode, was, t);
+  }
+  errand(map, f, h) { // is there news the base lacks? Going back towards it until the radio works again is a job like any other
+    let cells = 0; for (let s = 0; s < this.told.length; s++) cells += Math.max(0, map.have[s] - this.told[s]);
+    const people = this.heat.spots.filter(o => o.is === 'person' && !this.toldPeople.some(p => Math.hypot(p[0] - o.at[0], p[1] - o.at[1], p[2] - o.at[2]) < 4)).length; this.news = { cells, people }; if (cells < 1500 && !people) return null;
+    let c = this.lastBase ? map.index(...this.lastBase) : h; if (c < 0 || f.cost[c] >= 1e9 || f.cost[c] < 30) c = h; return { cell: h, size: 1, cost: f.cost[c] / 10, at: map.centre(h), tell: true, cells, people };
   }
   goHome(mode, f, h, back, atHome, t, old) {
     const was = this.goal && this.goal.at; this.goal = null; this.mode = mode; this.dist = back; if (atHome) { this.mode = mode === 'charge' ? 'swap' : 'home'; this.path = []; } else this.path = this.cut ? [] : pathTo(f, h); this.track(old, was, t);
@@ -88,8 +96,8 @@ export class Brain {
     return this.brake([(want[0] - vel[0]) * 3.2, (want[1] - vel[1]) * 3.2, (want[2] - vel[2]) * 3.2]);
   }
   // Radio. hello() is the short status shout; reply() answers a teammate's hello with the map pieces it lacks.
-  hello(t) { return { id: this.id, t, pos: this.pos.slice(), vel: this.vel.slice(), goal: this.goal && this.goal.at.slice(), parked: this.mode === 'home' || this.mode === 'swap', charge: this.charge, have: this.map.have.slice(), ver: this.heat.ver.slice(), tired: this.tired }; }
+  hello(t) { return { id: this.id, t, pos: this.pos.slice(), vel: this.vel.slice(), goal: this.goal && this.goal.at.slice(), parked: this.mode === 'home' || this.mode === 'swap', charge: this.charge, have: this.map.have.slice(), ver: this.heat.ver.slice(), tired: this.tired, bids: this.bids, told: this.told, toldPeople: this.toldPeople }; }
   reply(h) { return { map: this.map.missing(h.have, 30000), heat: this.heat.missing(h.ver) }; }
-  hear(h, r) { this.mates[h.id] = h; if (h.tired) for (const q of h.tired) if (!this.tired.some(p => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 1.5)) this.tired.push(q.slice()); // a teammate already gave up on deciding this one
+  hear(h, r) { this.mates[h.id] = h; if (h.base) this.lastBase = this.pos.slice(); const know = h.base ? h.have : h.told; for (let s = 0; s < know.length; s++) if (know[s] > this.told[s]) this.told[s] = know[s]; for (const q of h.toldPeople) if (!this.toldPeople.some(p => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 2)) this.toldPeople.push(q.slice()); if (h.tired) for (const q of h.tired) if (!this.tired.some(p => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 1.5)) this.tired.push(q.slice()); // a teammate already gave up on deciding this one
     this.map.merge(r.map); this.heat.merge(r.heat); }
 }
