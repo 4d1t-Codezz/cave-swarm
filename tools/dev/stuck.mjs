@@ -1,0 +1,3 @@
+import { Sim } from '../../src/sim/sim.js'; import { dist } from '../../src/sim/world/cave.js';
+const s = new Sim({ seed: +process.argv[2] }); while (s.t < 230 && !s.done()) s.step();
+for (const d of s.drones) { const b = d.brain, i = b.map.index(...d.pos); if (b.mode === 'home') continue; const f = v => v && v.map(q => +q.toFixed(2)).join(','); console.log(d.id, b.mode, 'pos', f(d.pos), 'vel', f(d.vel), 'clr', dist(s.cave, ...d.pos).toFixed(2), 'cell', b.map.state[i], 'nb', b.map.nb.map(o => b.map.state[i + o]).join(''), 'path', b.path.length, 'aim', f(b.aim), 'want', f(b.want), 'push', f(b.push), 'brk', b.braking.toFixed(2), 'still', b.still.toFixed(1), 'path0', b.path.slice(0, 3).map(q => b.map.centre(q).join(',')).join(' ')); }

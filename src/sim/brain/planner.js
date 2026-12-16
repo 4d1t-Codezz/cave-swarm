@@ -1,0 +1,39 @@
+// Choosing where to go. Baseline 1: the nearest opening that no teammate has claimed.
+import { FREE, ROCK } from './map.js';
+
+const W = 512; let scratch = null; // working memory, wiped before each use
+// Cheapest flight cost from one cell to every cell the drone knows is free. Flying next to rock costs extra.
+export function flood(map, start) {
+  if (!scratch || scratch.cost.length !== map.N) scratch = { cost: new Int32Array(map.N), from: new Int32Array(map.N), q: Array.from({ length: W }, () => []) };
+  const { cost, from, q } = scratch, { state, nearRock, flown, sy, sz } = map; cost.fill(1e9); for (const b of q) b.length = 0;
+  const nb = []; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (let c = -1; c < 2; c++) if (a || b || c) nb.push([a + b * sy + c * sz, [0, 10, 14, 17][Math.abs(a) + Math.abs(b) + Math.abs(c)], a, b * sy, c * sz]);
+  cost[start] = 0; from[start] = -1; q[0].push(start); let left = 1;
+  for (let d = 0; left > 0; d++) { const B = q[d % W]; while (B.length) { const i = B.pop(); left--; if (cost[i] !== d) continue;
+    for (const [o, w, a, b, c] of nb) { const j = i + o; if (state[j] !== FREE) continue; if (w > 10 && !(flown[i] && flown[j]) && ((a && state[i + a] === ROCK) || (b && state[i + b] === ROCK) || (c && state[i + c] === ROCK))) continue; // no squeezing diagonally past a corner
+      const e = d + w + (nearRock[j] ? w * Math.min(nearRock[j], 3) : 0); if (e < cost[j]) { cost[j] = e; from[j] = i; q[e % W].push(j); left++; } } } }
+  return scratch;
+}
+export function pathTo(s, goal) { const p = []; for (let i = goal; i >= 0 && p.length < 4000; i = s.from[i]) p.push(i); return p.reverse(); }
+
+// Group touching frontier cells into openings, and drop specks too small to fly to.
+export function openings(map, s, givenUp, min = 5) {
+  const seen = new Set(), out = []; const { sy, sz, edges } = map;
+  for (const e of edges) {
+    if (seen.has(e) || s.cost[e] >= 1e9) continue; seen.add(e); const c = [e]; let best = e, sum = [0, 0, 0], tired = 0;
+    for (let k = 0; k < c.length; k++) { const i = c[k]; if (givenUp[i]) tired++; const p = map.centre(i); sum[0] += p[0]; sum[1] += p[1]; sum[2] += p[2];
+      if (c.length < 400) for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (let d = -1; d < 2; d++) { const j = i + a + b * sy + d * sz; if (!seen.has(j) && edges.has(j) && s.cost[j] < 1e9) { seen.add(j); c.push(j); } } }
+    if (c.length - tired < min) continue;
+    const m = sum.map(v => v / c.length); let bd = 1e9; for (const i of c) { if (givenUp[i]) continue; const p = map.centre(i), q = Math.hypot(p[0] - m[0], p[1] - m[1], p[2] - m[2]) + map.nearRock[i] * 1.5; if (q < bd) { bd = q; best = i; } }
+    out.push({ cell: best, size: c.length, cost: s.cost[best] / 10, at: map.centre(best) });
+  }
+  return out;
+}
+export function nearestOpening(list, mates, t, mine) {
+  let best = null, low = 1e9;
+  for (const o of list) {
+    let v = o.cost - 4 * Math.log(o.size); if (mine && Math.hypot(o.at[0] - mine[0], o.at[1] - mine[1], o.at[2] - mine[2]) < 6) v -= 8; // do not dither
+    for (const m of mates) if (m && m.goal && t - m.t < 25) { const d = Math.hypot(o.at[0] - m.goal[0], o.at[1] - m.goal[1], o.at[2] - m.goal[2]); if (d < 22) v += 60 * (1 - d / 22); }
+    if (v < low) { low = v; best = o; }
+  }
+  return best;
+}
