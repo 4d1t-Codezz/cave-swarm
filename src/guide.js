@@ -1,0 +1,49 @@
+// The opening: five short steps, each showing one hard part on the real simulation. Every number on screen is read from it as it runs.
+import * as THREE from 'three';
+const $ = q => document.querySelector(q), num = v => Math.round(v).toLocaleString('en-US'), words = ['no', 'one', 'two', 'three', 'four', 'five', 'six'];
+const white = new THREE.Color(1, 1, 1), red = new THREE.Color('#ff5340'), P = new THREE.Vector3();
+
+const STEPS = [
+  { h: 'Six drones. One cave. No map.', p: 'It is pitch black, they have never been here, and nobody is steering them. Before the full run, five short steps show what that takes. Each one is the real simulation, running live.', next: 'Show me' },
+  { h: 'A drone starts out knowing nothing', p: 'Its only way to see is a spinning laser. Every dot is one beam hitting rock, and those dots are all it has to work with.',
+    n: i => `${num(i.hits)} hits so far. It knows ${i.part < 0.01 ? 'less than 1' : Math.floor(i.part * 100)}% of this cave.` },
+  { h: 'It has to choose where to go', p: 'Each ring is a place where its map runs out. It plans a safe route to every one, weighs distance against how big the gap is, and commits. Then it does that again every second.',
+    n: i => { const k = i.list.find(o => o.pick); return k ? `It found ${i.list.length} ways on and picked the one ${Math.round(k.cost)} m away.` : 'Looking for ways on.'; } },
+  { h: 'Rock blocks their radio', p: 'A second drone heads off another way. Once there is too much stone between them they cannot talk, so each one builds a map the other knows nothing about.', wait: 'Flying apart',
+    n: i => i.hit ? `${num(i.rock)} m of rock between them. Drone 1 is missing ${num(i.miss[0])} cubic metres of cave that drone 2 has found.` : 'Watch the line between them.' },
+  { h: 'When they meet, they trade maps', p: 'The moment the radio reaches again, each drone sends only the pieces the other lacks. The part lighting up is what drone 1 just learned without flying there.', wait: 'Until they meet',
+    n: i => i.hit ? `Drone 1 gained ${num(i.gained[0])} cubic metres of cave. Drone 2 gained ${num(i.gained[1])}.` : 'Still out of contact. You are seeing only drone 1’s map.' },
+  { h: 'Nobody is in charge', p: 'Now the other four launch. Each drone decides for itself and tells the ones in radio range where it is going, so they can pick somewhere else. Out of range, two can still choose the same place.', next: 'Start the full run',
+    n: i => i.targets ? `Right now the six are heading for ${words[i.targets]} different place${i.targets > 1 ? 's' : ''}.` : 'Launching.' },
+];
+
+export function makeGuide({ S, LINEAR, rib, glow, cam, drones, start, stage, leave }) {
+  const notes = document.createElement('div'); notes.id = 'notes'; document.body.append(notes); const pool = []; let used = 0, auto = null;
+  $('#steps').innerHTML = '<li></li>'.repeat(5);
+  const note = (x, y, z, text, color, dx = 14, dy = -9) => { // text pinned to a point in the cave
+    P.set(x, y, z).project(cam); if (P.z > 1) return; let e = pool[used]; if (!e) { e = document.createElement('span'); notes.append(e); pool.push(e); } used++; e.hidden = false; if (e.textContent !== text) e.textContent = text; e.style.color = color;
+    const X = (P.x * 0.5 + 0.5) * innerWidth + dx, Y = (0.5 - P.y * 0.5) * innerHeight + dy; e.style.transform = `translate(${Math.min(X, innerWidth - e.offsetWidth - 10)}px,${Y}px)`;
+  };
+  const G = { on: false, stage: 0, lens: -1, known: [1e9, 1e9, 1e9, 1e9, 1e9, 1e9], info: null,
+    open() { G.on = true; G.info = null; document.body.classList.add('guided'); start(); G.show(0); },
+    close() { G.on = false; G.lens = -1; clearInterval(auto); notes.hidden = true; document.body.classList.remove('guided'); },
+    show(n) {
+      const s = STEPS[n]; G.stage = n; G.info = null; G.lit = false; clearInterval(auto); G.look(n === 4 ? 0 : -1); $('#guide h2').textContent = s.h; $('#gtext').textContent = s.p; $('#gnum').textContent = ''; $('#maps').hidden = true; $('#next').disabled = !!s.wait; $('#next').textContent = s.wait || s.next || 'Next'; $('#skip').hidden = n === 5; notes.hidden = false;
+      [...$('#steps').children].forEach((e, i) => e.classList.toggle('on', i < n)); $('#steps').style.visibility = n ? 'visible' : 'hidden'; if (n) stage(n);
+    },
+    look(m) { G.lens = m; G.fresh = true; for (const b of $('#maps').children) b.classList.toggle('on', +b.dataset.m === m); },
+    hear(i) { // news from the running simulation
+      if (i.stage !== G.stage || !G.stage) return; const s = STEPS[G.stage], was = G.info?.hit; G.info = i; const t = s.n(i); if ($('#gnum').textContent !== t) $('#gnum').textContent = t;
+      if (i.hit && !was) { $('#next').disabled = false; $('#next').textContent = s.next || 'Next'; if (G.stage === 3) { $('#maps').hidden = false; G.look(0); auto = setInterval(() => G.look(G.lens === 0 ? 1 : 0), 2600); } }
+    },
+    draw(b, t, dt) {
+      used = 0; const i = G.info, [p, q] = drones.map(d => d.p), u = window.app.cloud.u;
+      if (G.lens >= 0) { const K = b.knows[G.lens]; let gap = 0; for (let j = 0; j < 6; j++) { const to = j === G.lens ? t : K[j]; if (G.fresh || to < G.known[j]) G.known[j] = to; else if (j !== G.lens && to - G.known[j] > 2 && !G.lit) { G.lit = true; u.was.value = [...G.known]; } else { const d = to - G.known[j]; if (j !== G.lens) gap = Math.max(gap, d); G.known[j] += j === G.lens ? d : Math.min(d, dt * Math.max(2.5, d * 0.9)); } } u.wave.value += ((G.lit && G.stage === 4 ? (gap > 0.3 ? 1 : 0.34) : 0) - u.wave.value) * Math.min(1, dt * (gap > 0.3 ? 8 : 1)); G.fresh = false; } else u.wave.value = 0;
+      if (i && G.stage === 2) for (const o of i.list.slice(0, 12)) { if (!o.pick) glow.dot(o.at, 15, white, -0.55); note(...o.at, `${Math.round(o.cost)} m`, o.pick ? '#ffb79f' : '#c9c6be'); }
+      if (i && (G.stage === 3 || G.stage === 4)) { const c = i.linked ? white : red; rib.seg(p.x, p.y, p.z, q.x, q.y, q.z, c, i.linked ? 0.9 : 0.8, i.linked ? 1.8 : -1.8, 0); note((p.x + q.x) / 2, (p.y + q.y) / 2, (p.z + q.z) / 2, i.linked ? 'In radio contact' : i.rock > 2 ? `No radio: ${num(i.rock)} m of rock` : `No radio: ${num(i.gap)} m apart`, i.linked ? '#ffffff' : '#ff9a8c', -50, -34); }
+      for (let k = used; k < pool.length; k++) pool[k].hidden = true;
+    } };
+  $('#next').onclick = () => { if ($('#next').disabled) return; if (G.stage === 5) leave(); else G.show(G.stage + 1); }; $('#skip').onclick = leave;
+  $('#maps').onclick = e => { if (e.target.dataset.m === undefined) return; clearInterval(auto); G.look(+e.target.dataset.m); };
+  return G;
+}

@@ -40,3 +40,6 @@ export function canTalk(cave, a, b) {
   let rock = 0; for (let t = 0; t < L; t += 0.5) { const q = t / L; if (dist(cave, a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q, a[2] + (b[2] - a[2]) * q) < 0 && (rock += 0.5) > RADIO.rock) return false; }
   return true;
 }
+export function rockBetween(cave, a, b) { // metres of stone on the straight line between two points: display only
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]); let rock = 0; for (let t = 0; t < L; t += 0.5) { const q = t / L; if (dist(cave, a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q, a[2] + (b[2] - a[2]) * q) < 0) rock += 0.5; } return rock;
+}

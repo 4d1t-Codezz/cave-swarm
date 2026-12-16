@@ -2,6 +2,8 @@
 
 Covers what exists now (step 1). Updated as parts are added.
 
+**The opening.** Five steps before the full run, each one idea: the laser, choosing where to go, rock blocking radio, trading maps, and nobody being in charge. It is the same simulation and the same drone code as the full run. The opening only decides when drones launch and when time pauses, so it can stop at a good moment. It always uses cave 21, picked because two drones lose contact and meet again quickly there. Every number is counted from the run. "How it works" reopens it.
+
 **The cave.** Made from a seed number: chambers and tunnels are joined, then roughened with smooth random noise, then given stalactites. The same number always gives the same cave. Inside the computer it is a grid that says how far each point is from rock.
 
 **Lidar.** Each drone fires about 72,000 laser beams a second from a spinning head. A beam travels until it hits rock and reports the distance, off by a couple of centimetres at random. Every dot on screen is one of those hits. The screen keeps roughly one dot per 17 cm of wall per drone, so it does not fill up.
