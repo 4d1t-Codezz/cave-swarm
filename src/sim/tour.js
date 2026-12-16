@@ -20,7 +20,7 @@ export class Tour {
     if (stage === 2) ok = t > 2 && sim.drones[0].brain.mode === 'explore' && sim.drones[0].brain.list.length > 1 || t > 12;
     if (stage === 3) ok = t > 6 && !this.linked() && this.miss[0] > 1500 && this.miss[1] > 1500;
     if (stage === 4) { if (!this.linked()) { this.since = null; if (this.miss[0] > 100) this.before = this.miss; } else this.since ??= sim.t; ok = this.since !== null && sim.t - this.since > 0.6; if (ok) { const now = this.count(); this.gained = this.before.map((v, i) => Math.max(0, v - now[i])); } }
-    if (stage === 5) { for (const d of sim.drones.slice(0, 2)) { const b = d.photo && (d.brain.heat.last || []).find(b => b.c && b.d < 9 && b.n > 25 && this.spot(d, b)?.is === 'person'); if (b && !d.down) { this.who = d.id; this.sawAt ??= sim.t; ok = this.spot(d, b).p > 0.9 || sim.t - this.sawAt > 4; break; } } if (!ok && !this.sawAt) { const d = sim.drones.slice(0, 2).find(d => d.brain.mode === 'check'); if (d) this.who = d.id; } }
+    if (stage === 5) { for (const d of sim.drones.slice(0, 2)) { const b = d.photo && (d.brain.heat.last || []).find(b => b.c && b.d < 11 && b.n > 14 && this.spot(d, b)?.is === 'person'); if (b && !d.down) { this.who = d.id; ok = true; break; } } if (!ok) { const d = sim.drones.slice(0, 2).find(d => d.brain.mode === 'check'); if (d) this.who = d.id; } }
     if (stage === 6) ok = t > 16;
     return this.hit = ok;
   }

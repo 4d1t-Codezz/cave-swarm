@@ -7,7 +7,7 @@ export class MyMap {
     this.state = new Uint8Array(this.N); // what I believe
     this.ev = new Uint8Array(this.N); // laser hits seen in each cell. Three hits make it rock, and rock stays rock: beams skimming a floor must not erase it
     this.flown = new Uint8Array(this.N); // cells a drone has physically flown through: proven passable, whatever the laser says
-    this.blocked = new Uint8Array(this.N); this.onTrail = new Uint8Array(this.N); this.trail = new Map(); this.lastCell = -1; this.lastFlown = -1; this.caved = 0; // trail: the exact lines drones flew, to notice a tunnel that has fallen in
+    this.blocked = new Uint8Array(this.N); this.onTrail = new Uint8Array(this.N); this.trail = new Map(); this.lastCell = -1; this.lastFlown = -1; this.caved = 0; this.gaps = new Map(); this.flownAt = new Map(); // trail: the exact lines drones flew, to notice a tunnel that has fallen in
     this.nearRock = new Uint8Array(this.N); // how many of the 6 neighbours are rock
     this.logs = Array.from({ length: team }, () => new Int32Array(4096)); this.have = new Int32Array(team); // every change, filed under who saw it first-hand
     this.edges = new Set(); this.known = 0; // edges: free cells that touch the unknown ("frontiers")
@@ -28,6 +28,9 @@ export class MyMap {
     while (t < max) { const i = this.index((x + 0.5) * c, (y + 0.5) * c, (z + 0.5) * c); if (i < 0 || !S[i]) return -1; if (S[i] === ROCK) return Math.min(tx, ty, tz) * 0.5 + t * 0.5; if (tx < ty && tx < tz) { t = tx; tx += ix; x += gx; } else if (ty < tz) { t = ty; ty += iy; y += gy; } else { t = tz; tz += iz; z += gz; } }
     return max;
   }
+  // Where to aim inside a cell: through the exact spot a drone flew, or where laser beams got through a partly blocked cell, or else its middle.
+  way(i, o = []) { const q = this.nearRock[i] && this.flownAt.get(i); if (q) { o[0] = q[0]; o[1] = q[1]; o[2] = q[2]; return o; } if (this.state[i] === ROCK) { const g = this.gaps.get(i); if (g) { o[0] = g[0] / g[3]; o[1] = g[1] / g[3]; o[2] = g[2] / g[3]; return o; } } return this.centre(i, o); }
+  tight(i) { if (this.state[i] !== ROCK || this.blocked[i]) return false; const g = this.gaps.get(i); return !!g && g[3] > 12; } // marked rock, yet plenty of beams pass through: maybe a gap wide enough to squeeze through
   ground(p) { const i = this.index(...p), S = this.state, { sy, sz } = this; if (i < 0) return 0; let n = 0; for (const o of [1, -1, sy, -sy, 0]) { const a = i + o + sz, b = a + sz; if (S[a] === FREE || S[b] === FREE) n++; } return n / 5; } // how open it is just above this spot: 1 on a floor, low on a wall or roof
   // Flown cells carry the exact spot (to 25 cm) the drone passed through. Two in a row in a drone's log are joined by a line it really flew.
   spot(v) { const i = (v >>> 2) & 0x3fffff, s = v >>> 24, o = this.centre(i), q = this.cell / 4; o[0] += ((s & 3) - 1.5) * q; o[1] += ((s >> 2 & 3) - 1.5) * q; o[2] += ((s >> 4 & 3) - 1.5) * q; return o; }
@@ -39,7 +42,7 @@ export class MyMap {
   }
 
   addScan(p, scan) {
-    const here = this.index(...p); if (here >= 0 && here !== this.lastCell) { this.lastCell = here; const v = this.passed(here, p); if (!this.flown[here]) { this.flown[here] = 1; this.blocked[here] = 0; this.set(here, FREE); if (this.lastFlown !== -1) { this.note(this.id, this.lastFlown); this.join(this.lastFlown, v); } this.note(this.id, v); } this.lastFlown = v; }
+    const here = this.index(...p); if (here >= 0 && here !== this.lastCell) { this.lastCell = here; const v = this.passed(here, p); if (!this.flown[here]) { this.flown[here] = 1; this.flownAt.set(here, p.slice()); this.blocked[here] = 0; this.set(here, FREE); if (this.lastFlown !== -1) { this.note(this.id, this.lastFlown); this.join(this.lastFlown, v); } this.note(this.id, v); } this.lastFlown = v; }
     const { dir, range, n } = scan, c = this.cell, S = this.state, E = this.ev, [nx, ny, nz] = this.n, { sy, sz } = this;
     for (let r = 0, q = 0; r < n; r++, q += 3) {
       const hit = range[r] >= 0, L = hit ? range[r] : 40, dx = dir[q], dy = dir[q + 1], dz = dir[q + 2];
@@ -49,7 +52,7 @@ export class MyMap {
       let tx = ((dx > 0 ? x + 1 : x) * c - p[0]) / dx, ty = ((dy > 0 ? y + 1 : y) * c - p[1]) / dy, tz = ((dz > 0 ? z + 1 : z) * c - p[2]) / dz; const end = L - (hit ? 0.9 : 0);
       for (let t = 0; t < end;) {
         if (x < 1 || y < 1 || z < 1 || x >= nx - 1 || y >= ny - 1 || z >= nz - 1) break;
-        const i = x + sy * y + sz * z; if (!S[i]) { this.set(i, FREE); this.note(this.id, i * 4 + FREE); }
+        const i = x + sy * y + sz * z; if (!S[i]) { this.set(i, FREE); this.note(this.id, i * 4 + FREE); } else if (S[i] === ROCK && (r & 7) === 0) { const a = t, b = Math.min(tx, ty, tz); if (b < end && b - a > 0.3) { let g = this.gaps.get(i); if (!g) this.gaps.set(i, g = [0, 0, 0, 0]); const m = (a + b) / 2; g[0] += p[0] + dx * m; g[1] += p[1] + dy * m; g[2] += p[2] + dz * m; g[3]++; } }
         if (tx < ty && tx < tz) { t = tx; tx += ix; x += gx; } else if (ty < tz) { t = ty; ty += iy; y += gy; } else { t = tz; tz += iz; z += gz; }
       }
     }
@@ -57,6 +60,6 @@ export class MyMap {
   // Messages: send a teammate only the entries it says it lacks.
   missing(have, cap) { const out = []; for (let s = 0; s < this.have.length; s++) if (this.have[s] > have[s]) { const to = Math.min(this.have[s], have[s] + cap); out.push({ src: s, from: have[s], data: this.logs[s].slice(have[s], to) }); } return out; }
   merge(parts) {
-    for (const { src, from, data } of parts) { if (src === this.id || from > this.have[src]) continue; for (let k = this.have[src] - from; k < data.length; k++) { const v = data[k], i = (v >>> 2) & 0x3fffff, s = v & 3, u = this.have[src] ? this.logs[src][this.have[src] - 1] : 0; this.note(src, v); if (s === BLOCKED) this.block(i); else if (s === FLOWN) { if ((u & 3) === FLOWN) this.join(u, v); if (this.blocked[i]) continue; this.flown[i] = 1; this.set(i, FREE); } else if (this.state[i] < s && !this.flown[i]) this.set(i, s); } }
+    for (const { src, from, data } of parts) { if (src === this.id || from > this.have[src]) continue; for (let k = this.have[src] - from; k < data.length; k++) { const v = data[k], i = (v >>> 2) & 0x3fffff, s = v & 3, u = this.have[src] ? this.logs[src][this.have[src] - 1] : 0; this.note(src, v); if (s === BLOCKED) this.block(i); else if (s === FLOWN) { if ((u & 3) === FLOWN) this.join(u, v); if (this.blocked[i]) continue; this.flown[i] = 1; if (!this.flownAt.has(i)) this.flownAt.set(i, this.spot(v)); this.set(i, FREE); } else if (this.state[i] < s && !this.flown[i]) this.set(i, s); } }
   }
 }

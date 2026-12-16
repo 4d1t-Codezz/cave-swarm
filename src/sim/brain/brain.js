@@ -31,7 +31,8 @@ export class Brain {
     if (stuck) { if (this.goal && this.mode === 'explore') this.giveUp(this.goal.cell); if (this.goal && this.mode === 'check') this.tired.push(this.goal.spot); for (const i of this.path.slice(0, 5)) { this.avoid[i] = Math.min(250, this.avoid[i] + 60); for (const o of map.nb) this.avoid[i + o] = Math.min(250, this.avoid[i + o] + 40); } this.since = t; this.linger = 0; this.best = 1e9; this.stucks = (this.stucks || 0) + 1; }
     let h = map.index(this.home[0], this.home[1], this.home[2] + 1.6); if (map.state[h] !== FREE) for (const o of map.nb) if (map.state[h + o] === FREE) { h += o; break; }
     if (t >= this.homeAt || this.caves !== map.caved) { this.homeCost = flood(map, h, this.avoid).cost.slice(); this.homeAt = t + 4; this.caves = map.caved; } // how far every known place is from base
-    const f = flood(map, s, this.avoid), list = openings(map, f, this.givenUp), back = f.cost[h] / 10, H = this.homeCost, was = g, mode = this.mode; this.left = list.length; this.list = list;
+    let f = flood(map, s, this.avoid), list = openings(map, f, this.givenUp); if (!list.length) { let far = 0; for (const e of map.edges) if (f.cost[e] >= 1e9) far++; if (far > 12) { f = flood(map, s, this.avoid, true); list = openings(map, f, this.givenUp); } } // it can see cave beyond a gap that looks shut: try to squeeze through
+    const back = f.cost[h] / 10, H = this.homeCost, was = g, mode = this.mode; this.left = list.length; this.list = list;
     this.cut = back > 1e7; this.back = back; const perM = this.perM * 1.12, want = this.want2 = []; this.need = this.cut ? 0 : back * perM + SPARE;
     const atHome = Math.hypot(this.pos[0] - this.home[0], this.pos[1] - this.home[1], this.pos[2] - this.home[2] - 1) < 3.5;
     for (const o of list) want.push(o);
@@ -76,8 +77,8 @@ export class Brain {
   steer(t) {
     const { map, path, pos, vel } = this, want = this.want; want[0] = want[1] = want[2] = 0;
     if (path.length) {
-      let k = 0, bd = 1e9; const c = []; for (let i = 0; i < Math.min(path.length, 24); i++) { map.centre(path[i], c); const d = Math.hypot(c[0] - pos[0], c[1] - pos[1], c[2] - pos[2]); if (d <= bd) { bd = d; k = i; } } if (k > 2) { path.splice(0, k - 1); k = 1; }
-      let aim = map.centre(path[Math.min(path.length - 1, k + 1)]); for (let i = k + 2; i < Math.min(path.length, k + 13); i++) { const q = map.centre(path[i]); if (!this.clear(pos, q)) break; aim = q; } this.aim = aim;
+      let k = 0, bd = 1e9; const c = []; for (let i = 0; i < Math.min(path.length, 24); i++) { map.way(path[i], c); const d = Math.hypot(c[0] - pos[0], c[1] - pos[1], c[2] - pos[2]); if (d <= bd) { bd = d; k = i; } } if (k > 2) { path.splice(0, k - 1); k = 1; }
+      let aim = map.way(path[Math.min(path.length - 1, k + 1)]); for (let i = k + 2; i < Math.min(path.length, k + 13); i++) { const q = map.way(path[i]); if (!this.clear(pos, q)) break; aim = q; } this.aim = aim;
       const dx = aim[0] - pos[0], dy = aim[1] - pos[1], dz = aim[2] - pos[2], d = Math.hypot(dx, dy, dz) || 1, rest = d + (path.length - k) * 0.5;
       let room = 14; for (let q = 1; q < 14; q += 0.8) { const i = map.index(pos[0] + dx / d * q, pos[1] + dy / d * q, pos[2] + dz / d * q); if (i < 0 || map.state[i] !== FREE) { room = q; break; } } // never faster than it can stop
       const v = Math.min(6, Math.sqrt(2 * 3.2 * Math.max(0.15, Math.min(room - 0.8, rest))), 1.2 + d * 1.5); want[0] = dx / d * v; want[1] = dy / d * v; want[2] = dz / d * v;

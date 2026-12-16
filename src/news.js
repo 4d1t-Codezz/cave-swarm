@@ -8,7 +8,7 @@ export class News {
   check() {
     const { sim, all } = this; sim.drones.forEach((d, i) => { all.lists[i] = d.brain.heat.lists[i]; }); all.fuse(); // the viewer sees every drone's notes put together
     for (const s of all.spots) if (s.is === 'person' && !this.said.some(p => far(p, s.at) < 4)) { this.said.push(s.at.slice()); this.say(`Drone ${s.by + 1} found someone`, s.by); }
-    for (const s of sim.base.heat.spots) if (s.is === 'person' && !this.told.some(p => far(p, s.at) < 4)) { this.told.push(s.at.slice()); this.say('Their location has reached the base'); }
+    const had = this.told.length; for (const s of sim.reports) if (!this.told.some(p => far(p, s.at) < 4)) this.told.push(s.at.slice()); if (this.told.length > had) this.say(this.told.length === 1 ? 'The base has been told where one person is' : `The base now knows where ${this.told.length} people are`);
     sim.drones.forEach((d, i) => {
       if (d.down && !this.down[i]) { this.down[i] = true; const h = Math.max(...sim.drones.filter(o => o !== d && !o.down).map(o => o.brain.map.have[i]), sim.base.map.have[i]), L = d.brain.map.logs[i]; let lost = 0; for (let k = h; k < d.brain.map.have[i]; k++) if ((L[k] & 3) === 1) lost++;
         this.say({ broken: `Drone ${i + 1} is down`, battery: `Drone ${i + 1} ran out of battery`, buried: `Drone ${i + 1} was buried` }[d.down.why] + (lost > 20 ? `. ${num(lost)} cubic metres it had not shared yet are lost with it` : '. The others already had its whole map'), i); if (d.brain.goal && d.brain.mode === 'explore') this.gone.push({ i, at: d.brain.goal.at.slice(), t: sim.t }); }

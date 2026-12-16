@@ -3,14 +3,14 @@ import { FREE, ROCK } from './map.js';
 
 const W = 512; let scratch = null; // working memory, wiped before each use
 // Cheapest flight cost from one cell to every cell the drone knows is free. Flying next to rock costs extra.
-export function flood(map, start, avoid) {
+export function flood(map, start, avoid, squeeze = false) { // squeeze: also try narrow gaps that look like rock but let light through, at a high price
   if (!scratch || scratch.cost.length !== map.N) scratch = { cost: new Int32Array(map.N), from: new Int32Array(map.N), q: Array.from({ length: W }, () => []) };
   const { cost, from, q } = scratch, { state, nearRock, flown, sy, sz } = map; cost.fill(1e9); for (const b of q) b.length = 0;
   const nb = []; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (let c = -1; c < 2; c++) if (a || b || c) nb.push([a + b * sy + c * sz, [0, 10, 14, 17][Math.abs(a) + Math.abs(b) + Math.abs(c)], a, b * sy, c * sz]);
   cost[start] = 0; from[start] = -1; q[0].push(start); let left = 1;
   for (let d = 0; left > 0; d++) { const B = q[d % W]; while (B.length) { const i = B.pop(); left--; if (cost[i] !== d) continue;
-    for (const [o, w, a, b, c] of nb) { const j = i + o; if (state[j] !== FREE) continue; if (w > 10 && !(flown[i] && flown[j]) && ((a && state[i + a] === ROCK) || (b && state[i + b] === ROCK) || (c && state[i + c] === ROCK))) continue; // no squeezing diagonally past a corner
-      const e = d + w + (nearRock[j] ? w * Math.min(nearRock[j], 3) : 0) + avoid[j]; if (e < cost[j]) { cost[j] = e; from[j] = i; q[e % W].push(j); left++; } } } }
+    for (const [o, w, a, b, c] of nb) { const j = i + o; let extra = 0; if (state[j] !== FREE) { if (!squeeze || !map.tight(j)) continue; extra = 40; } if (w > 10 && !squeeze && !(flown[i] && flown[j]) && ((a && state[i + a] === ROCK) || (b && state[i + b] === ROCK) || (c && state[i + c] === ROCK))) continue; // no squeezing diagonally past a corner
+      const e = d + w + (nearRock[j] ? w * Math.min(nearRock[j], 3) : 0) + avoid[j] + extra; if (e < cost[j]) { cost[j] = e; from[j] = i; q[e % W].push(j); left++; } } } }
   return scratch;
 }
 export function pathTo(s, goal) { const p = []; for (let i = goal; i >= 0 && p.length < 4000; i = s.from[i]) p.push(i); return p.reverse(); }
