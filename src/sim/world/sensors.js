@@ -11,7 +11,7 @@ export function scan(cave, p, t, dt, r, out) {
   for (let s = 0, i = 0; s < steps; s++) {
     const a = 6.283185307 * spin * (t + dt * s / steps), ca = Math.cos(a), sa = Math.sin(a), hx = ux * ca + vx * sa, hy = uy * ca + vy * sa, hz = uz * ca;
     for (let b = 0; b < beams; b++, i++) {
-      const e = fan * ((b + r()) / beams * 2 - 1), ce = Math.cos(e), se = Math.sin(e), x = hx * ce + ax * se, y = hy * ce + ay * se, z = hz * ce + az * se;
+      const e = fan * ((b + 0.5) / beams * 2 - 1), ce = Math.cos(e), se = Math.sin(e), x = hx * ce + ax * se, y = hy * ce + ay * se, z = hz * ce + az * se;
       d[i * 3] = x; d[i * 3 + 1] = y; d[i * 3 + 2] = z; const h = ray(cave, p[0], p[1], p[2], x, y, z, range); q[i] = h < 0 ? -1 : Math.max(0.05, h + noise * (r() + r() - 1) * 1.7);
     }
   }

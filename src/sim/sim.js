@@ -7,7 +7,7 @@ import { Brain } from './brain/brain.js';
 export const DT = 0.05, MAP_CELL = 1, TEAM = 6;
 
 export class Sim {
-  constructor({ seed = 1, team = TEAM, cave = null, gap = 1.6 } = {}) {
+  constructor({ seed = 1, team = TEAM, cave = null, gap = 1.1 } = {}) {
     this.cave = cave || makeCave(seed); this.r = rng(seed * 104729 + 7); this.t = 0; this.tick = 0; this.team = team; const s = this.cave.start, grid = { n: SIZE.map(v => v / MAP_CELL), cell: MAP_CELL };
     this.start = s;
     this.drones = Array.from({ length: team }, (_, i) => {
@@ -22,7 +22,8 @@ export class Sim {
   step() {
     const t = this.t, D = this.drones;
     for (const d of D) { if (t < d.go) continue;
-      scan(this.cave, d.pos, t, DT, this.r, d.scan); const cmd = d.brain.think(t, DT, { pos: d.pos.slice(), vel: d.vel.slice(), scan: d.scan }); if (this.onScan) this.onScan(d, t);
+      if (d.brain.mode === 'home') d.scan.n = 0; else scan(this.cave, d.pos, t, DT, this.r, d.scan); // laser off once landed
+      const cmd = d.brain.think(t, DT, { pos: d.pos.slice(), vel: d.vel.slice(), scan: d.scan }); if (this.onScan) this.onScan(d, t);
       const p = d.pos.slice(); fly(this.cave, d, cmd, DT); d.flown += Math.hypot(d.pos[0] - p[0], d.pos[1] - p[1], d.pos[2] - p[2]);
       d.lens.push(d.brain.map.have[d.id]); d.times.push(t);
     }

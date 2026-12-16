@@ -1,3 +1,3 @@
 import { Sim } from '../../src/sim/sim.js';
 for (const seed of process.argv.slice(2).map(Number)) { const s = new Sim({ seed }); let t0 = performance.now(), line = []; while (s.t < 300 && !s.done()) { s.step(); if (s.tick % 600 === 0) line.push(`${s.t | 0}s ${(s.coverage() * 100).toFixed(0)}% ${s.drones.map(d => d.brain.mode[0]).join('')}`); } const w = (performance.now() - t0) / 1000;
-  console.log(`seed ${seed}: end ${s.t | 0}s cov ${(s.coverage() * 100).toFixed(1)}% wall ${w.toFixed(1)}s (${(s.t / w).toFixed(1)}x) bumps ${s.drones.map(d => d.bumps + '/' + d.worst.toFixed(1))} flown ${s.drones.map(d => d.flown | 0)}\n  ${line.join(' | ')}`); }
+  console.log(`seed ${seed}: end ${s.t | 0}s cov ${(s.coverage() * 100).toFixed(1)}% wall ${w.toFixed(1)}s (${(s.t / w).toFixed(1)}x) bumps ${s.drones.map(d => d.bumps + '/' + d.worst.toFixed(1))} stuck ${s.drones.map(d => d.brain.stucks || 0)} flown ${s.drones.map(d => d.flown | 0)}\n  ${line.join(' | ')}`); }
