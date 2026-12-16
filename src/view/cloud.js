@@ -4,7 +4,8 @@ export const COLORS = ['#ff6a3d', '#ffc43d', '#6fdc8c', '#4cc3ff', '#b59bff', '#
 export const LINEAR = COLORS.map(c => new THREE.Color(c));
 export const MAX = 5e6; const LIVE = 1 << 21;
 
-const common = `precision highp float; uniform mat4 viewMatrix, projectionMatrix; uniform vec3 eye, tint[6]; uniform float now, px, known[6], ride, paint, near, wave, was[6];
+const common = `precision highp float; uniform mat4 viewMatrix, projectionMatrix; uniform vec3 eye, tint[6]; uniform float now, px, known[6], ride, paint, near, wave, was[6], fellAt[6]; uniform vec4 fell[6];
+bool crushed(vec3 p, float birth) { for (int i = 0; i < 6; i++) if (now > fellAt[i] && birth < fellAt[i] && distance(p, fell[i].xyz) < fell[i].w) return true; return false; } // dots that used to line a tunnel which has since fallen in
 vec3 stone(float z) { float h = clamp((z - 6.) / 44., 0., 1.); return h < .5 ? mix(vec3(.012, .065, .1), vec3(.12, .23, .25), h * 2.) : mix(vec3(.12, .23, .25), vec3(.8, .58, .36), h * 2. - 1.); } // cold low down, warm stone high up
 `;
 export class Cloud {
@@ -12,13 +13,13 @@ export class Cloud {
     const g = this.g = new THREE.BufferGeometry(); this.n = 0;
     const at = (n, A, k, norm) => { const a = new THREE.BufferAttribute(new A(MAX * k), k, norm); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); return a; };
     this.A = [at('position', Uint16Array, 4, true), at('aux', Int8Array, 4, true), at('birth', Float32Array, 1, false)];
-    this.u = { eye: { value: new THREE.Vector3() }, tint: { value: LINEAR }, now: { value: 0 }, px: { value: 1500 }, known: { value: [1e9, 1e9, 1e9, 1e9, 1e9, 1e9] }, ride: { value: -1 }, paint: { value: 0 }, near: { value: 1 }, wave: { value: 0 }, was: { value: [0, 0, 0, 0, 0, 0] } };
+    this.u = { eye: { value: new THREE.Vector3() }, tint: { value: LINEAR }, now: { value: 0 }, px: { value: 1500 }, known: { value: [1e9, 1e9, 1e9, 1e9, 1e9, 1e9] }, ride: { value: -1 }, paint: { value: 0 }, near: { value: 1 }, wave: { value: 0 }, was: { value: [0, 0, 0, 0, 0, 0] }, fell: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) }, fellAt: { value: new Array(6).fill(1e9) } };
     const m = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: this.u, vertexShader: common + `
       in vec4 position; in vec4 aux; in float birth; out vec3 col; flat out float big;
       void main() {
         vec3 p = position.xyz * 200.; float w = position.w * 65535.; int src = int(w / 4096.); float rnd = fract(w / 4096.), age = now - birth;
         vec3 to = eye - p, n = normalize(aux.xyz); float d = length(to), f = dot(n, to) / d;
-        if (age < 0. || birth > known[src] || f < -.02) { gl_Position = vec4(2., 2., 2., 1.); gl_PointSize = 0.; return; } // rock faces seen from behind are hidden, which cuts the cave open toward the viewer
+        if (age < 0. || birth > known[src] || f < -.02 || crushed(p, birth)) { gl_Position = vec4(2., 2., 2., 1.); gl_PointSize = 0.; return; } // rock faces seen from behind are hidden, which cuts the cave open toward the viewer
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); gl_PointSize = clamp(.25 * px / d, 1.25, mix(26., (ride > -.5 ? 4.2 : 2.1) * px / 1500. + .5, near)); big = gl_PointSize;
         vec3 rock = stone(p.z);
         float light = .28 + .72 * max(0., dot(n, normalize(vec3(.35, .25, .9)))); light = mix(light, .25 + .75 * f, .45) * mix(.42 + 1.5 * rnd * rnd * rnd, 1., near * .5) + .55 * pow(1. - f, 4.);
@@ -32,7 +33,7 @@ export class Cloud {
     // Up close, dots this fine would let you see through walls. So the same points are first drawn as large, almost black discs that block what is behind them.
     const sm = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: this.u, vertexShader: common + `
       in vec4 position; in vec4 aux; in float birth; out vec3 col; void main() { vec3 p = position.xyz * 200.; int src = int(position.w * 65535. / 4096.); vec3 to = eye - p; float d = length(to), f = dot(normalize(aux.xyz), to) / d;
-        if (now < birth || birth > known[src] || f < .04 || d < .7) { gl_Position = vec4(2., 2., 2., 1.); gl_PointSize = 0.; return; } p -= to / d * (.12 + .012 * d + .16 * (1. - f)); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); gl_PointSize = clamp(.42 * px / d, 2., 90.); float age = now - birth; col = (stone(p.z) * .5 + tint[src] * .10 * exp(-age / 5.)) * (.1 + .9 * f) * (ride > -.5 ? .3 / (10. + .12 * d * d) : .0) * near * clamp((d - .7) / 2.5, 0., 1.); }`,
+        if (now < birth || birth > known[src] || f < .04 || d < .7 || crushed(p, birth)) { gl_Position = vec4(2., 2., 2., 1.); gl_PointSize = 0.; return; } p -= to / d * (.12 + .012 * d + .16 * (1. - f)); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); gl_PointSize = clamp(.42 * px / d, 2., 90.); float age = now - birth; col = (stone(p.z) * .5 + tint[src] * .10 * exp(-age / 5.)) * (.1 + .9 * f) * (ride > -.5 ? .3 / (10. + .12 * d * d) : .0) * near * clamp((d - .7) / 2.5, 0., 1.); }`,
       fragmentShader: `precision highp float; in vec3 col; out vec4 o; void main() { vec2 q = gl_PointCoord - .5; if (dot(q, q) > .25) discard; o = vec4(col, 1.); }` });
     this.solid = new THREE.Points(g, sm); this.solid.frustumCulled = false; this.solid.renderOrder = -1; scene.add(this.solid);
     // The laser sweep itself: every raw hit from the last few seconds.
@@ -43,7 +44,7 @@ export class Cloud {
       fragmentShader: `precision highp float; in vec3 col; out vec4 o; void main() { o = vec4(col, 1.); }` });
     this.live = new THREE.Points(l, lm); this.live.frustumCulled = false; this.live.renderOrder = 2; scene.add(this.live); this.clear();
   }
-  clear() { this.n = 0; this.g.setDrawRange(0, 0); this.lo = [1e9, 1e9, 1e9]; this.hi = [-1e9, -1e9, -1e9]; this.sample = []; this.T.array.fill(-9); this.T.needsUpdate = true; }
+  clear() { this.n = 0; this.u.fellAt.value.fill(1e9); this.g.setDrawRange(0, 0); this.lo = [1e9, 1e9, 1e9]; this.hi = [-1e9, -1e9, -1e9]; this.sample = []; this.T.array.fill(-9); this.T.needsUpdate = true; }
   add(m) {
     const k = Math.min(m.n, MAX - this.n);
     if (k > 0) { [[m.pos, 4], [m.aux, 4], [m.birth, 1]].forEach(([s, w], i) => { const a = this.A[i]; a.array.set(k < m.n ? s.subarray(0, k * w) : s, this.n * w); a.addUpdateRange(this.n * w, k * w); a.needsUpdate = true; }); this.n += k; this.g.setDrawRange(0, this.n);

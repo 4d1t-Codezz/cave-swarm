@@ -89,7 +89,7 @@ export function makeCave(seed) {
       D[i + j * SY + k * SZ] = Math.round(Math.max(-4, Math.min(30, d)) * Q);
     }
   }
-  const cave = { seed, D, rooms, links };
+  const cave = { seed, D, rooms, links, tunnels };
   // Stalactites hang from chamber roofs, stalagmites stand below them, and some have joined into columns.
   const cone = (x, y, z0, z1, rad) => { // thick at z0, thin at z1
     const h = Math.abs(z1 - z0), s = Math.sign(z1 - z0), R = rad + 3, up = Math.max(z0, z1) + 1, dn = Math.min(z0, z1) - 1;
@@ -133,4 +133,10 @@ export function reachable(c, cell) { // every map cell a drone could ever get to
   A[id(...st[0])] = 1;
   while (st.length) { const [i, j, k] = st.pop(); list.push(id(i, j, k)); for (const [a, b, d] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) { const x = i + a, y = j + b, z = k + d; if (x < 0 || y < 0 || z < 0 || x >= n[0] || y >= n[1] || z >= n[2] || A[id(x, y, z)]) continue; if (dist(c, (x + 0.5) * cell, (y + 0.5) * cell, (z + 0.5) * cell) < 0.5) continue; A[id(x, y, z)] = 1; st.push([x, y, z]); } }
   return Int32Array.from(list);
+}
+// Places where a tunnel could fall in: along each tunnel, away from the chambers.
+export function weakSpots(c) { const out = []; for (const T of c.tunnels) for (let i = 1; i < T.length - 1; i++) for (const u of [0, 0.5]) { const p = T[i].map((v, k) => v + (T[i + 1][k] - v) * u); if (dist(c, p[0], p[1], p[2]) < 0.5 || c.rooms.some(o => Math.hypot((p[0] - o.x) / (o.rx + 3), (p[1] - o.y) / (o.ry + 3), (p[2] - o.z) / (o.rz + 3)) < 1)) continue; if (Math.hypot(p[0] - c.start[0], p[1] - c.start[1]) < 14 || out.some(o => Math.hypot(p[0] - o.at[0], p[1] - o.at[1], p[2] - o.at[2]) < 11)) continue; out.push({ at: p.slice(0, 3), r: p[3] + 2.6 }); } return out; }
+export function collapse(c, { at, r }) { // fills a stretch of tunnel with boulders
+  const R = r + 1.5, lo = at.map(v => Math.max(0, Math.floor((v - R) / CELL))), hi = at.map((v, i) => Math.min([NX, NY, NZ][i] - 1, Math.ceil((v + R) / CELL)));
+  for (let k = lo[2]; k <= hi[2]; k++) for (let j = lo[1]; j <= hi[1]; j++) for (let i = lo[0]; i <= hi[0]; i++) { const x = i * CELL, y = j * CELL, z = k * CELL, d = Math.hypot(x - at[0], y - at[1], z - at[2]) - r + 0.8 * Math.sin(x * 1.9) * Math.sin(y * 2.1 + 1) * Math.sin(z * 2.3 + 2), n = i + j * SY + k * SZ; if (d * Q * 0.8 < c.D[n]) c.D[n] = Math.round(Math.max(-4, d * 0.8) * Q); }
 }

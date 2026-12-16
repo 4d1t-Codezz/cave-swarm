@@ -18,13 +18,13 @@ export class Ribbons { // screen-width line segments
 }
 export class Glows { // soft dots and rings of a fixed screen size
   constructor(scene) {
-    const g = this.g = new THREE.BufferGeometry(); this.p = new THREE.BufferAttribute(new Float32Array(64 * 4), 4); this.c = new THREE.BufferAttribute(new Float32Array(64 * 4), 4); g.setAttribute('position', this.p); g.setAttribute('c', this.c); this.u = { dpr: { value: 1 } };
+    const g = this.g = new THREE.BufferGeometry(); this.p = new THREE.BufferAttribute(new Float32Array(400 * 4), 4); this.c = new THREE.BufferAttribute(new Float32Array(400 * 4), 4); g.setAttribute('position', this.p); g.setAttribute('c', this.c); this.u = { dpr: { value: 1 } };
     const m = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: this.u, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: `precision highp float; uniform mat4 viewMatrix, projectionMatrix; uniform float dpr; in vec4 position, c; out vec4 col; void main() { gl_Position = projectionMatrix * viewMatrix * vec4(position.xyz, 1.); gl_PointSize = position.w * dpr; col = c; }`,
       fragmentShader: `precision highp float; in vec4 col; out vec4 o; void main() { float r = length(gl_PointCoord - .5) * 2., v; if (col.a > 0.) { o = vec4((col.rgb * (smoothstep(.5, .4, r) * 1.6 + .3 * pow(max(0., 1. - r), 2.)) + vec3(1.2) * smoothstep(.26, .18, r)) * col.a, 1.); return; } else v = smoothstep(.16, .06, abs(r - .8)) * -col.a; o = vec4(col.rgb * v, 1.); }` });
     this.m = new THREE.Points(g, m); this.m.frustumCulled = false; this.m.renderOrder = 6; scene.add(this.m); this.n = 0;
   }
   begin() { this.n = 0; }
-  dot(p, size, c, a) { const i = this.n++ * 4; this.p.array.set([p[0], p[1], p[2], size], i); this.c.array.set([c.r, c.g, c.b, a], i); } // negative a draws a ring
+  dot(p, size, c, a) { if (this.n >= 400) return; const i = this.n++ * 4; this.p.array.set([p[0], p[1], p[2], size], i); this.c.array.set([c.r, c.g, c.b, a], i); } // negative a draws a ring
   end() { this.g.setDrawRange(0, this.n); this.p.needsUpdate = this.c.needsUpdate = true; }
 }
 export function droneModel(color) {
