@@ -14,6 +14,7 @@ export class News {
         this.say({ broken: `Drone ${i + 1} is down`, battery: `Drone ${i + 1} ran out of battery`, buried: `Drone ${i + 1} was buried` }[d.down.why] + (lost > 20 ? `. ${num(lost)} cubic metres it had not shared yet are lost with it` : '. The others already had its whole map'), i); if (d.brain.goal && d.brain.mode === 'explore') this.gone.push({ i, at: d.brain.goal.at.slice(), t: sim.t }); }
       if (!d.down && d.brain.map.caved > this.caved[i]) { const f = sim.fallen.findIndex(q => !q.seen && far(q.at, d.pos) < 45); if (f >= 0) { sim.fallen[f].seen = true; this.say(`Drone ${i + 1} noticed a tunnel has fallen in`, i); } } this.caved[i] = d.brain.map.caved;
     });
+    sim.drones.forEach((d, i) => { const L = this.tell ||= [], on = !d.down && d.brain.mode === 'tell'; if (!on) L[i] = null; else if (!L[i]) L[i] = { t: sim.t }; else if (!L[i].said && sim.t - L[i].t > 3) { L[i].said = true; const p = d.brain.news.people; this.say(`Drone ${i + 1} is taking ${p ? p === 1 ? 'word of a missing person' : `word of ${p} missing people` : 'its map'} back to the base`, i); } });
     this.gone = this.gone.filter(g => { const d = sim.drones.find(d => !d.down && d.brain.mode === 'explore' && d.brain.goal && far(d.brain.goal.at, g.at) < 7); if (d) this.say(`Drone ${d.id + 1} is taking over where drone ${g.i + 1} was heading`, d.id); return !d && sim.t - g.t < 120; });
   }
   take() { const o = this.out; this.out = []; return o; }

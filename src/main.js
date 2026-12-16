@@ -3,13 +3,14 @@ import { Cloud, COLORS, LINEAR } from './view/cloud.js';
 import { Ribbons, Glows, droneModel } from './view/marks.js';
 import { Post } from './view/post.js';
 import { makeGuide } from './guide.js';
+import { makeCompare, WAYS, WINNER } from './compare.js';
 
 const $ = q => document.querySelector(q), N = 6, V = (...a) => new THREE.Vector3(...a), clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const R = new THREE.WebGLRenderer({ canvas: $('#c'), antialias: false, powerPreference: 'high-performance' }); R.autoClear = false; R.setClearColor(0, 1);
 const scene = new THREE.Scene(), top = new THREE.Scene(), cam = new THREE.PerspectiveCamera(50, 1, 0.1, 900), post = new Post(R), cloud = new Cloud(scene), rib = new Ribbons(top), glow = new Glows(top); cam.up.set(0, 0, 1); { const l = new THREE.DirectionalLight(0xffffff, 2.2); l.position.set(0.3, 0.5, 1); scene.add(l, new THREE.AmbientLight(0xffffff, 0.7)); }
 const W = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
 const bone = new THREE.Color('#cfd8d6'), Z = V(0, 0, 1), UP = V();
-const S = { gen: 0, speed: 1, paused: false, ride: -1, rt: 0, buf: [], cov: 0, start: [0, 0, 0], done: false, seed: 0 };
+const S = { gen: 0, speed: 1, paused: false, ride: -1, rt: 0, buf: [], cov: 0, start: [0, 0, 0], done: false, seed: 0, way: WINNER };
 const view = { yaw: 2.6, pitch: 0.5, dist: 16, at: V(), zoom: 1, rest: 0, ry: 0, rp: 0.12, rd: 2.6, fov: 50 };
 const drones = COLORS.map((c, i) => { const m = droneModel(c); scene.add(m); m.visible = false;
   const b = document.createElement('button'); b.style.setProperty('--c', c); b.innerHTML = `<i></i><b>Drone ${i + 1}</b><meter min="0" max="1" aria-label="Battery"></meter><span></span>`; b.onclick = () => choose(i, S.ride === i ? -1 : i); $('#team').append(b);
@@ -20,7 +21,7 @@ let quality = 1;
 function resize() { const d = Math.min(devicePixelRatio, 2) * quality, w = innerWidth, h = innerHeight; R.setPixelRatio(d); R.setSize(w, h, false); post.size(Math.floor(w * d), Math.floor(h * d)); cam.aspect = w / h; rib.u.size.value.set(w * d, h * d).multiplyScalar(1 / Math.max(1, d * 0.9)); glow.u.dpr.value = d; }
 addEventListener('resize', resize); resize();
 
-function newCave(seed, guided = false) { S.seed = seed; if (!guided) guide.close(); W.postMessage({ seed, guided, speed: S.speed, paused: false }); S.paused = false; $('#play').textContent = 'Pause'; }
+function newCave(seed, guided = false) { S.seed = seed; if (!guided) guide.close(); S.way = guided ? WINNER : S.way; W.postMessage({ seed, guided, method: S.way, speed: S.speed, paused: false }); $('#way').textContent = `How they decide: ${WAYS[S.way].name}`; S.paused = false; $('#play').textContent = 'Pause'; }
 W.onmessage = ({ data: m }) => {
   if (m.type === 'new') { Object.assign(S, { gen: m.gen, rt: 0, buf: [], cov: 0, start: m.start, done: false, weak: m.weak, missing: m.missing, seen: 0, found: 0, wrong: 0, spots: [], open: [], people: [], news: [], photos: {}, fallen: [] }); arm(null); $('#news').replaceChildren(); cloud.clear(); drones.forEach(d => { d.trail = []; d.head.set(1, 0, 0); d.m.visible = false; }); ride(-1); Object.assign(view, { yaw: 2.6, pitch: 0.42, dist: 15, zoom: 1, rest: 0 }); view.at.set(m.start[0], m.start[1], m.start[2] + 2); return; }
   if (m.gen !== S.gen) return; cloud.add(m); S.buf.push(m); if (m.tour) guide.hear(m.tour); if (S.buf.length > 60) S.buf.shift(); if (m.cov !== undefined) { S.cov = m.cov; for (const k of ['seen', 'found', 'wrong', 'spots', 'open', 'people']) S[k] = m[k]; } if (m.photos) Object.assign(S.photos, m.photos); S.news.push(...m.news); S.fallen = m.fallen; m.fallen.slice(-6).forEach((f, i) => { cloud.u.fell.value[i].set(...f.at, f.r + 0.8); cloud.u.fellAt.value[i] = f.t; }); S.done = m.done;
@@ -44,9 +45,9 @@ $('#break').onclick = () => arm(S.tool === 'break' ? null : 'break'); $('#cavein
 $('#back').onclick = () => ride(-1); $('#fresh').onclick = () => newCave(1 + Math.floor(Math.random() * 9999)); $('#play').onclick = () => { S.paused = !S.paused; W.postMessage({ paused: S.paused }); $('#play').textContent = S.paused ? 'Play' : 'Pause'; };
 $('#speeds').onclick = e => { const s = +e.target.dataset.s; if (!s) return; S.speed = s; W.postMessage({ speed: s }); for (const b of $('#speeds').children) b.classList.toggle('on', b === e.target); };
 $('#paint').onclick = e => e.target.setAttribute('aria-pressed', String(!(S.paint = !S.paint)) === 'false');
-addEventListener('keydown', e => { if (guide.on) { if (e.key === 'ArrowRight') $('#next').click(); else if (e.key === 'Escape') $('#skip').click(); return; } if (e.key === 'Escape') S.tool ? arm(null) : ride(-1); else if (e.key >= '1' && e.key <= '6') ride(+e.key - 1); else if (e.key === ' ' && e.target === document.body) $('#play').click(); });
+addEventListener('keydown', e => { if (compare.on) { if (e.key === 'Escape') compare.close(); return; } if (guide.on) { if (e.key === 'ArrowRight') $('#next').click(); else if (e.key === 'Escape') $('#skip').click(); return; } if (e.key === 'Escape') S.tool ? arm(null) : ride(-1); else if (e.key >= '1' && e.key <= '6') ride(+e.key - 1); else if (e.key === ' ' && e.target === document.body) $('#play').click(); });
 
-function status(d) { if (!d.up) return 'Waiting to launch'; if (d.down) return { broken: 'Broken. Nobody has told the others', battery: 'Out of battery', buried: 'Buried by the collapse' }[d.down]; if (d.mode === 'swap') return 'At base, changing battery'; if (d.mode === 'charge') return `Going back for a fresh battery, ${Math.round(d.back)} m`; if (d.mode === 'check') return d.p === undefined ? 'Checking a warm spot' : `Checking a warm spot: ${Math.round(d.p * 100)}% a person`; if (d.mode === 'start') return 'Taking off'; if (d.mode === 'home') return 'Home, parked'; if (d.cut) return 'Its way home is blocked. Looking for another'; if (d.mode === 'return') return `Nothing left to explore. Flying home, ${Math.round(d.dist)} m`; if (!d.goal) return 'Looking around'; return d.dist < 7 ? 'Looking into an unexplored opening' : `Flying to an unexplored opening, ${Math.round(d.dist)} m away`; }
+function status(d) { if (!d.up) return 'Waiting to launch'; if (d.down) return { broken: 'Broken. Nobody has told the others', battery: 'Out of battery', buried: 'Buried by the collapse' }[d.down]; if (d.mode === 'swap') return 'At base, changing battery'; if (d.mode === 'charge') return `Going back for a fresh battery, ${Math.round(d.back)} m`; if (d.mode === 'check') return d.p === undefined ? 'Checking a warm spot' : `Checking a warm spot: ${Math.round(d.p * 100)}% a person`; if (d.mode === 'tell') return `Taking the news back to the base, ${Math.round(d.back)} m`; if (d.mode === 'start') return 'Taking off'; if (d.mode === 'home') return 'Home, parked'; if (d.cut) return 'Its way home is blocked. Looking for another'; if (d.mode === 'return') return `Nothing left to explore. Flying home, ${Math.round(d.dist)} m`; if (!d.goal) return 'Looking around'; return d.dist < 7 ? 'Looking into an unexplored opening' : `Flying to an unexplored opening, ${Math.round(d.dist)} m away`; }
 const mix = (a, b, k, o) => o.set(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k), T1 = V(), T2 = V(), M = new THREE.Matrix4(), tq = new THREE.Quaternion();
 // Keeps every mapped point on screen, clear of the text, by measuring where the points land and nudging the camera.
 const E0 = V(), E1 = V(), E2 = V();
@@ -59,12 +60,14 @@ function frameCave(s, dt) {
 }
 const grey = new THREE.Color('#8a8f90'), warm = new THREE.Color('#ffe2b8'), amber = new THREE.Color('#ffb347'), labels = document.createElement('div'); labels.id = 'labels'; document.body.append(labels);
 function marks(t, riding) { // people, warm spots, and the tunnels you could bring down
-  let used = 0; const at2 = [], label = (p, text, color) => { const s = screen(p); if (!s || at2.some(q => Math.abs(q[0] - s[0]) < 92 && Math.abs(q[1] - s[1]) < 17)) return; at2.push(s); let e = labels.children[used]; if (!e) labels.append(e = document.createElement('span')); used++; e.hidden = false; if (e.textContent !== text) e.textContent = text; e.style.color = color; e.style.transform = `translate(${s[0] + 18 + e.offsetWidth > innerWidth - 6 ? s[0] - e.offsetWidth - 14 : s[0] + 13}px,${s[1] - 9}px)`; };
+  let used = 0; const at2 = [], label = (p, text, color) => { const s = screen(p); if (!s || s[0] < 4 || s[0] > innerWidth - 4 || (!guide.on && innerWidth > 760 && s[0] < 350 && (s[1] < 320 || s[1] > innerHeight - 370)) || at2.some(q => Math.abs(q[0] - s[0]) < 92 && Math.abs(q[1] - s[1]) < 17)) return; at2.push(s); let e = labels.children[used]; if (!e) labels.append(e = document.createElement('span')); used++; e.hidden = false; if (e.textContent !== text) e.textContent = text; e.style.color = color; e.style.transform = `translate(${s[0] + 18 + e.offsetWidth > innerWidth - 6 ? s[0] - e.offsetWidth - 14 : s[0] + 13}px,${s[1] - 9}px)`; };
   if (!guide.on || guide.heat) {
     for (const s of (S.spots[riding + 1] || []).sort((a, b) => b.p - a.p)) { if (s.is === 'rock') continue; const sure = s.is === 'person', at = [s.at[0], s.at[1], s.at[2] + 0.4]; if (sure && riding < 0) glow.dot(at, 22, warm, 1); glow.dot(at, sure ? 34 + 4 * Math.sin(t * 3) : 18, sure ? warm : amber, sure ? -0.9 : -0.75); label(at, sure ? guide.on ? 'Person' : (s.told ? 'Person, reported' : 'Person, not reported yet') : `Person? ${Math.round(s.p * 100)}%`, sure ? '#ffe9cb' : '#ffc67a'); }
     if (S.done && !S.tool) for (const p of S.people) if (!p.got) { glow.dot(p.pos, 26, red, -0.9); label(p.pos, 'Missed', '#ff9a8c'); }
     if (S.people.length) for (const p of S.people) for (const c of p.parts) rib.seg(...c.a, ...c.b, warm, 0.8, clamp(c.rad * 2 * cloud.u.px.value / cam.position.distanceTo(T2.set(...c.a)) / (post.h / innerHeight), 0.5, 40));
   }
+  if (riding >= 0 && !guide.on) for (const o of (S.buf[S.buf.length - 1]?.drones[riding]?.opts || [])) { // the ridden drone's short list
+    if (!o.pick) glow.dot(o.at, 16, o.by >= 0 ? grey : bone, -0.6); const far = `${Math.round(o.cost)} m`, much = o.gain === undefined ? '' : o.gain > 1500 ? ', looks big' : o.gain > 400 ? ', some new cave' : ', not much there'; label(o.at, o.pick ? `Going here: ${far}${much}` : o.by >= 0 ? `Drone ${o.by + 1} is taking this` : far + much, o.pick ? '#ffffff' : o.by >= 0 ? '#8f8d87' : '#c9c6be'); }
   if (!guide.on && riding < 0 && t > 1) label([S.start[0], S.start[1], S.start[2] + 1.2], 'Base', '#e9e6df');
   if (S.tool === 'cave') { const L = weakOpen(), k = S.mouse ? nearest(L, ...S.mouse, 40) : -1; L.forEach((p, i) => { if (p) glow.dot(p, i === k ? 38 : 17, i === k ? red : bone, i === k ? -1 : -0.6); }); }
   for (const f of S.fallen) { const a = t - f.t; if (a < 0) continue; if (a < 1.4) glow.dot(f.at, 30 + 150 * a, red, -(1 - a / 1.4)); if (riding < 0) { glow.dot(f.at, 20, red, -0.8); label(f.at, f.seen ? 'Collapsed' : 'Collapsed. No drone has seen it yet', '#ff9a8c'); } }
@@ -108,5 +111,6 @@ function frame(now) {
 const q = new URLSearchParams(location.search), first = +q.get('seed') || 4;
 const guide = makeGuide({ S, LINEAR, rib, glow, cam, drones, start: () => newCave(44, true), stage: n => W.postMessage({ stage: n }), leave: () => { for (const b of $('#speeds').children) if (b.dataset.s === '1') b.click(); newCave(first); } });
 $('#how').onclick = () => guide.open();
-const app = window.app = { guide,  S, view, cam, cloud, post, R, W, ride, newCave, THREE, skip: t => W.postMessage({ skip: t }) };
+const compare = makeCompare({ current: () => S.way, pause: on => W.postMessage({ paused: on || S.paused }), watch: k => { S.way = k; newCave(S.seed); } }); $('#way').onclick = () => { arm(null); compare.open(); };
+const app = window.app = { guide, compare, S, view, cam, cloud, post, R, W, ride, newCave, THREE, skip: t => W.postMessage({ skip: t }) };
 if (q.has('skip') || q.has('seed')) newCave(first); else guide.open(); requestAnimationFrame(frame);

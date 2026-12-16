@@ -7,7 +7,7 @@ const STEPS = [
   { h: 'Six drones. Five missing people. No map.', p: 'The cave is pitch black, the drones have never been here, and nobody is steering them. Before the full run, six short steps show what that takes. Each one is the real simulation, running live.', next: 'Show me' },
   { h: 'A drone starts out knowing nothing', p: 'Its only way to see is a spinning laser. Every dot is one beam hitting rock, and those dots are all it has to work with.',
     n: i => `${num(i.hits)} hits so far. It knows ${i.part < 0.01 ? 'less than 1' : Math.floor(i.part * 100)}% of this cave.` },
-  { h: 'It has to choose where to go', p: 'Each ring is a place where its map runs out. It plans a safe route to every one, weighs distance against how big the gap is, and commits. Then it does that again every second.',
+  { h: 'It has to choose where to go', p: 'Each ring is a place where its map runs out. It plans a safe route to every one, weighs the trip against how much new cave it might show, and commits. Then it does that again every second.',
     n: i => { const k = i.list.find(o => o.pick); return k ? `It found ${i.list.length} ways on and picked the one ${Math.round(k.cost)} m away.` : 'Looking for ways on.'; } },
   { h: 'Rock blocks their radio', p: 'A second drone heads off another way. Once there is too much stone between them they cannot talk, so each one builds a map the other knows nothing about.', wait: 'Flying apart',
     n: i => i.hit ? `${num(i.rock)} m of rock between them. Drone 1 is missing ${num(i.miss[0])} cubic metres of cave that drone 2 has found.` : 'Watch the line between them.' },
@@ -15,7 +15,7 @@ const STEPS = [
     n: i => i.hit ? `Drone 1 gained ${num(i.gained[0])} cubic metres of cave. Drone 2 gained ${num(i.gained[1])}.` : 'Still out of contact. You are seeing only drone 1’s map.' },
   { h: 'A warm spot is not always a person', p: 'Five people are lost in here, and the drones do not know how many or where. All they have is a small, blurry heat camera, and some of the rock is warm too. So a drone flies closer, looks from more than one side, and keeps a running score.', wait: 'Searching',
     n: i => i.hit ? `Drone ${i.who + 1} is ${Math.round(i.sure * 100)}% sure this is a person.${i.rocks ? ` It has also ruled out ${i.rocks === 1 ? 'one warm rock' : i.rocks + ' warm rocks'}.` : ''}` : i.sure ? `Drone ${i.who + 1} sees something warm: ${Math.round(i.sure * 100)}% a person so far.` : 'Nothing warm in view yet.' },
-  { h: 'Nobody is in charge', p: 'Now the other four launch. Each drone decides for itself and tells the ones in radio range where it is going, so they can pick somewhere else. Out of range, two can still choose the same place.', next: 'Start the full run',
+  { h: 'Nobody is in charge', p: 'Now the other four launch. Each drone scores every opening it knows and radios the scores, like bids at an auction. They all work through the same bids, so they agree on who goes where without a boss. Out of radio range, two can still pick the same place.', next: 'Start the full run',
     n: i => i.targets ? `Right now the six are heading for ${words[i.targets]} different place${i.targets > 1 ? 's' : ''}.` : 'Launching.' },
 ];
 
