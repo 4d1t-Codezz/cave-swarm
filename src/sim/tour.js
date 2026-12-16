@@ -26,7 +26,7 @@ export class Tour {
   }
   info() {
     const { sim } = this, [a, b] = sim.drones, gap = Math.hypot(a.pos[0] - b.pos[0], a.pos[1] - b.pos[1], a.pos[2] - b.pos[2]); let n = 0; if (this.stage < 3) for (const i of sim.truth) if (a.brain.map.state[i]) n++;
-    const goals = []; for (const d of sim.drones) { const g = d.brain.mode === 'explore' && d.brain.goal; if (g && !goals.some(q => Math.hypot(q[0] - g.at[0], q[1] - g.at[1], q[2] - g.at[2]) < 6)) goals.push(g.at); }
+    const goals = []; for (const d of sim.drones) { const g = !d.down && d.brain.goal; if (g && !goals.some(q => Math.hypot(q[0] - g.at[0], q[1] - g.at[1], q[2] - g.at[2]) < 6)) goals.push(g.at); }
     const w = sim.drones[this.who ?? 0], S = w.brain.heat.spots, see = (w.brain.heat.last || []).filter(b => b.c).map(b => this.spot(w, b)).filter(Boolean).sort((a, b) => b.p - a.p)[0];
     return { who: this.who ?? 0, sure: see ? see.p : 0, rocks: S.filter(s => s.is === 'rock').length, stage: this.stage, hit: this.hit, hits: a.hits || 0, part: n / sim.truth.length, miss: this.miss, gained: this.gained, linked: this.linked(), gap, rock: rockBetween(sim.cave, a.pos, b.pos), targets: goals.length,
       list: (a.brain.list || []).map(o => ({ at: o.at, cost: o.cost, pick: !!a.brain.goal && o.cell === a.brain.goal.cell })) };
