@@ -1,9 +1,9 @@
-// One drone's own map: a 3D grid of 1 m cells, each unknown, free or rock. Built only from its own laser returns and teammates' messages.
+// One drone's own map: a 3D grid of small cubes (1 m, or 0.5 m where the passages are tight), each unknown, free or rock. Built only from its own laser returns and teammates' messages.
 export const UNKNOWN = 0, FREE = 1, ROCK = 2, FLOWN = 3, BLOCKED = 0; // BLOCKED is only used in messages: "a drone once flew here, but there is rock in the way now"
 
 export class MyMap {
   constructor(grid, id, team) {
-    const [nx, ny, nz] = grid.n; this.n = grid.n; this.cell = grid.cell; this.N = nx * ny * nz; this.sy = nx; this.sz = nx * ny; this.id = id;
+    const [nx, ny, nz] = grid.n; this.n = grid.n; this.cell = grid.cell; this.vol = grid.cell ** 3; this.N = nx * ny * nz; this.sy = nx; this.sz = nx * ny; this.id = id;
     this.state = new Uint8Array(this.N); // what I believe
     this.ev = new Uint8Array(this.N); // laser hits seen in each cell. Three hits make it rock, and rock stays rock: beams skimming a floor must not erase it
     this.flown = new Uint8Array(this.N); // cells a drone has physically flown through: proven passable, whatever the laser says
@@ -31,10 +31,10 @@ export class MyMap {
   // Where to aim inside a cell: through the exact spot a drone flew, or where laser beams got through a partly blocked cell, or else its middle.
   way(i, o = []) { const q = this.nearRock[i] && this.flownAt.get(i); if (q) { o[0] = q[0]; o[1] = q[1]; o[2] = q[2]; return o; } if (this.state[i] === ROCK) { const g = this.gaps.get(i); if (g) { o[0] = g[0] / g[3]; o[1] = g[1] / g[3]; o[2] = g[2] / g[3]; return o; } } return this.centre(i, o); }
   tight(i) { if (this.state[i] !== ROCK || this.blocked[i]) return false; const g = this.gaps.get(i); return !!g && g[3] > 12; } // marked rock, yet plenty of beams pass through: maybe a gap wide enough to squeeze through
-  ground(p) { const i = this.index(...p), S = this.state, { sy, sz } = this; if (i < 0) return 0; let n = 0; for (const o of [1, -1, sy, -sy, 0]) { const a = i + o + sz, b = a + sz; if (S[a] === FREE || S[b] === FREE) n++; } return n / 5; } // how open it is just above this spot: 1 on a floor, low on a wall or roof
+  ground(p) { const i = this.index(...p), S = this.state, { sy, sz } = this; if (i < 0) return 0; const R = Math.round(1 / this.cell); let n = 0; for (const o of [1, -1, sy, -sy, 0]) { const a = i + (o + sz) * R, b = a + sz * R; if (S[a] === FREE || S[b] === FREE) n++; } return n / 5; } // how open it is just above this spot: 1 on a floor, low on a wall or roof
   // Flown cells carry the exact spot (to 25 cm) the drone passed through. Two in a row in a drone's log are joined by a line it really flew.
   spot(v) { const i = (v >>> 2) & 0x3fffff, s = v >>> 24, o = this.centre(i), q = this.cell / 4; o[0] += ((s & 3) - 1.5) * q; o[1] += ((s >> 2 & 3) - 1.5) * q; o[2] += ((s >> 4 & 3) - 1.5) * q; return o; }
-  join(u, v) { const i = (u >>> 2) & 0x3fffff, j = (v >>> 2) & 0x3fffff, a = this.spot(u), b = this.spot(v); if (i === j || Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2])) > 2) return; const s = { a, b, i, j, bad: 0 }; for (let t = 0; t <= 1; t += 0.2) { const c = this.index(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t); if (c < 0) continue; let L = this.trail.get(c); if (!L) this.trail.set(c, L = []); if (!L.includes(s)) L.push(s); this.onTrail[c] = 1; } }
+  join(u, v) { const i = (u >>> 2) & 0x3fffff, j = (v >>> 2) & 0x3fffff, a = this.spot(u), b = this.spot(v); if (i === j || Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2])) > 2 * this.cell) return; const s = { a, b, i, j, bad: 0 }; for (let t = 0; t <= 1; t += 0.2) { const c = this.index(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t); if (c < 0) continue; let L = this.trail.get(c); if (!L) this.trail.set(c, L = []); if (!L.includes(s)) L.push(s); this.onTrail[c] = 1; } }
   passed(i, p) { const c = this.cell, q = v => Math.min(3, Math.floor((v / c - Math.floor(v / c)) * 4)); return (FLOWN | i << 2 | (q(p[0]) | q(p[1]) << 2 | q(p[2]) << 4) << 24) >> 0; }
   block(i) { if (this.blocked[i]) return; this.blocked[i] = 1; this.flown[i] = 0; this.caved++; this.set(i, ROCK); }
   hitTrail(c, x, y, z) { // a laser hit right on a line that a drone flew along: rock has fallen there since
@@ -49,10 +49,10 @@ export class MyMap {
       if (hit) { const X = p[0] + dx * (L + 0.05), Y = p[1] + dy * (L + 0.05), Z = p[2] + dz * (L + 0.05), i = this.index(X, Y, Z); if (i >= 0) { if (this.onTrail[i]) this.hitTrail(i, X, Y, Z); if (S[i] !== ROCK && !this.flown[i] && ++E[i] >= 3) { this.set(i, ROCK); this.note(this.id, i * 4 + ROCK); } } }
       if (r & 1) continue; // every second beam is enough to clear the space it passed through
       let x = Math.floor(p[0] / c), y = Math.floor(p[1] / c), z = Math.floor(p[2] / c); const gx = dx > 0 ? 1 : -1, gy = dy > 0 ? 1 : -1, gz = dz > 0 ? 1 : -1, ix = Math.abs(c / dx), iy = Math.abs(c / dy), iz = Math.abs(c / dz);
-      let tx = ((dx > 0 ? x + 1 : x) * c - p[0]) / dx, ty = ((dy > 0 ? y + 1 : y) * c - p[1]) / dy, tz = ((dz > 0 ? z + 1 : z) * c - p[2]) / dz; const end = L - (hit ? 0.9 : 0);
+      let tx = ((dx > 0 ? x + 1 : x) * c - p[0]) / dx, ty = ((dy > 0 ? y + 1 : y) * c - p[1]) / dy, tz = ((dz > 0 ? z + 1 : z) * c - p[2]) / dz; const end = L - (hit ? 0.9 * c : 0);
       for (let t = 0; t < end;) {
         if (x < 1 || y < 1 || z < 1 || x >= nx - 1 || y >= ny - 1 || z >= nz - 1) break;
-        const i = x + sy * y + sz * z; if (!S[i]) { this.set(i, FREE); this.note(this.id, i * 4 + FREE); } else if (S[i] === ROCK && (r & 7) === 0) { const a = t, b = Math.min(tx, ty, tz); if (b < end && b - a > 0.3) { let g = this.gaps.get(i); if (!g) this.gaps.set(i, g = [0, 0, 0, 0]); const m = (a + b) / 2; g[0] += p[0] + dx * m; g[1] += p[1] + dy * m; g[2] += p[2] + dz * m; g[3]++; } }
+        const i = x + sy * y + sz * z; if (!S[i]) { this.set(i, FREE); this.note(this.id, i * 4 + FREE); } else if (S[i] === ROCK && (r & 7) === 0) { const a = t, b = Math.min(tx, ty, tz); if (b < end && b - a > 0.3 * c) { let g = this.gaps.get(i); if (!g) this.gaps.set(i, g = [0, 0, 0, 0]); const m = (a + b) / 2; g[0] += p[0] + dx * m; g[1] += p[1] + dy * m; g[2] += p[2] + dz * m; g[3]++; } }
         if (tx < ty && tx < tz) { t = tx; tx += ix; x += gx; } else if (ty < tz) { t = ty; ty += iy; y += gy; } else { t = tz; tz += iz; z += gz; }
       }
     }

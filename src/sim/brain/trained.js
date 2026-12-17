@@ -12,7 +12,7 @@ export function shortlist(list, pick) { // the 10 nearest openings at least 9 m 
 export function describe(list, b, t, mine, pick) {
   const N = b.news || { cells: 0, people: 0 }, log = v => Math.log(1 + v), far = (v, m) => Math.min(v, m), news = log(N.cells / 3000) / 3, met = []; b.mates.forEach((m, k) => { if (m && !m.base && k !== b.id) met.push(m); });
   const jobs = list.map(o => { const k = kind(o); return [far(o.cost, 500) / 100, far(o.home, 500) / 100, log((k ? 0 : o.gain || 0) / 100) / 4, +(k === 0), +(k === 1), +(k === 2), +(!!mine && mine.kind === k && gap(o.at, mine.at) < 6), k === 2 ? news : 0, k === 2 ? far(N.people, 3) / 3 : 0, Math.max(-300, Math.min(600, o.v)) / 100, +(o === pick), b.charge - (far(o.cost, 500) + far(o.home, 500)) * PER, 1]; });
-  const me = [b.charge, t / 300, far(b.back, 500) / 100, news, far(N.people, 3) / 3, far(t - (b.baseAt ?? b.born), 180) / 60, list.length / 10, met.filter(m => t - m.t < 1.6).length / 5, b.map.free / 60000, Math.max(0, b.map.free - N.cells / 2.5) / 60000];
+  const me = [b.charge, t / 300, far(b.back, 500) / 100, news, far(N.people, 3) / 3, far(t - (b.baseAt ?? b.born), 180) / 60, list.length / 10, met.filter(m => t - m.t < 1.6).length / 5, b.map.free * b.map.vol / 60000, Math.max(0, b.map.free * b.map.vol - N.cells / 2.5) / 60000];
   const pairs = list.map(o => met.map(m => { const has = +(!!m.goal && m.kind >= 0), d = has ? far(gap(o.at, m.goal), 150) / 50 : 3; return [d, far(gap(o.at, m.pos), 150) / 50, has, +(has && m.kind === 0), +(has && m.kind === 1), +(has && m.kind === 2), far(t - m.t, 120) / 60, +(t - m.t < 1.6), m.charge, has ? Math.max(0, 1 - d * 50 / 22) : 0, 1]; }));
   return { jobs, me, pairs };
 }

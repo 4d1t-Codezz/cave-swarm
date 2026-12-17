@@ -24,15 +24,23 @@ export const newScan = phase => ({ dir: new Float32Array(LIDAR.beams * LIDAR.ste
 // Flight: a drone cannot turn on the spot. It asks for an acceleration, the motors follow with a lag, and drag and inertia do the rest.
 export const BODY = { radius: 0.35, maxAcc: 8, lag: 0.12, drag: 0.12 };
 export function fly(cave, s, cmd, dt) {
+  const was = cave.real && s.pos.slice();
   const l = Math.hypot(...cmd), k = l > BODY.maxAcc ? BODY.maxAcc / l : 1, f = 1 - Math.exp(-dt / BODY.lag), g = [0, 0, 0];
   for (let i = 0; i < 3; i++) { s.acc[i] += (cmd[i] * k - s.acc[i]) * f; s.vel[i] += (s.acc[i] - BODY.drag * s.vel[i]) * dt; s.pos[i] += s.vel[i] * dt; }
-  const d = dist(cave, ...s.pos);
+  let d = dist(cave, ...s.pos);
   if (d < BODY.radius) { // touched rock: pushed out, and the speed into the wall is lost
     const h = 0.25, p = s.pos; for (let i = 0; i < 3; i++) { const a = p.slice(), b = p.slice(); a[i] += h; b[i] -= h; g[i] = dist(cave, ...a) - dist(cave, ...b); }
     const m = Math.hypot(...g) || 1, into = (s.vel[0] * g[0] + s.vel[1] * g[1] + s.vel[2] * g[2]) / m;
     for (let i = 0; i < 3; i++) { p[i] += g[i] / m * (BODY.radius - d); if (into < 0) s.vel[i] -= 1.2 * into * g[i] / m; }
     if (into < -0.3) { s.bumps++; s.worst = Math.max(s.worst, -into); }
+    if (was && (d = dist(cave, ...p)) < BODY.radius - 0.05 && d <= dist(cave, ...was)) { for (let i = 0; i < 3; i++) { p[i] = was[i]; s.vel[i] *= 0.3; } } // a crack too narrow for its body: it cannot go in
   }
+}
+
+export function touch(D, cave) { // two drones cannot be in the same place: if they meet they are pushed apart, and lose the speed they had towards each other
+  const R = BODY.radius * 2; for (let i = 0; i < D.length; i++) for (let j = i + 1; j < D.length; j++) { const a = D[i], b = D[j], v = a.pos.map((q, k) => q - b.pos[k]), d = Math.hypot(...v); if (d >= R || !d) continue;
+    const into = -v.reduce((s, q, k) => s + q / d * (a.vel[k] - b.vel[k]), 0); if (into > 0.3) { a.knocks = (a.knocks || 0) + 1; b.knocks = (b.knocks || 0) + 1; }
+    for (const [o, s] of [[a, 1], [b, -1]]) { const p = o.pos.map((q, k) => q + s * v[k] / d * (R - d) / 2); if (dist(cave, ...p) > BODY.radius - 0.05 || dist(cave, ...p) > dist(cave, ...o.pos)) o.pos = p; if (into > 0) for (let k = 0; k < 3; k++) o.vel[k] += s * v[k] / d * into * 0.6; } }
 }
 
 // Battery: hovering costs energy, and so do speed and hard turns. It is deliberately small, so it matters in a cave this size.

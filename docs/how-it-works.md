@@ -1,6 +1,6 @@
 # How it works, in plain language
 
-Covers what exists now (steps 1 to 4). Updated as parts are added.
+Covers what exists now (steps 1 to 5). Updated as parts are added.
 
 **The opening.** Seven steps before the full run, each one idea: the laser, choosing where to go, rock blocking radio, trading maps, telling a person from a warm rock, nobody being in charge, and learning by practice. It is the same simulation and the same drone code as the full run. The opening only decides when drones launch and when time pauses, so it can stop at a good moment. It always uses cave 77, picked because two drones lose contact, meet again and find someone quickly there. Every number is counted from the run. "How it works" reopens it.
 
@@ -76,6 +76,32 @@ Ride along with a drone to see its short list: the openings it is weighing up, h
 
 *Check it yourself.* `node bench/report.mjs test2` rebuilds the table from the raw missions in `bench/results/test2.jsonl`. `node bench/run.mjs test2 601 640 messenger,trained` flies any that are missing from that file.
 
-**Tight gaps.** The map is made of 1 metre boxes, so a narrow gap can look like solid rock. If a drone can see cave beyond but knows no way there, it tries gaps that its laser beams pass through.
+**DARPA's course.** In 2021 the US research agency DARPA held the finals of its Subterranean Challenge in a limestone mine in Louisville: robots had to search an underground course of tunnels, rooms and caves. DARPA later shared its own laser survey of that course. The "DARPA's course" button flies the swarm through it.
+
+- *What is real.* The shape, from DARPA's survey points, and the listed positions of the objects in the prize round. Three of those were mannequins heated like a living person, and four were warm air vents. The drones look for the mannequins, and here the vents are only there to fool them. In the contest they counted as finds too.
+- *What was changed.* The survey is a thinned-out cloud of a million points, so it had to be turned into solid walls. Gaps narrower than half a metre were closed and walls came out about 5 cm thicker. The big cavern outside the gate was cut away, apart from the start area. The mannequins were moved by about 1 to 2 metres, to the nearest floor with room to sit. Smoke, moving obstacles and the other 33 objects are missing.
+- *What the drones do differently there.* Passages are often 2 to 3 metres wide with doorways just over 1 metre, so their maps use half-metre boxes. They also push off walls more gently, prefer a line that a drone has already flown, and keep right when two meet. Here, drones that meet bump into each other and are pushed apart. In the made-up caves they can pass through each other. That is rare: in the first two minutes of four missions checked, it happened twice in all.
+- *How it checks out.* All 40 object positions in DARPA's list fall on the edge of open space in the rebuilt course, and those positions were not used to build it.
+
+*How they did.* Each of the six methods flew it four times, with different random seeds. In all 24 flights at least one mannequin was found, and nothing was wrongly reported as a person. Between 89% and 100% of the course was mapped, and 11 of 144 drones ran out of battery inside.
+
+| Method | Half the course mapped (s), four flights | Mannequins reported, of 12 | Drones lost, of 24 |
+|---|---|---|---|
+| Every drone for itself | 132, 79, 110, 81 | 7 | 2 |
+| Nearest free opening | 295, 334, 154, 90 | 6 | 4 |
+| Biggest promise | 289, 311, 141, 121 | 7 | 0 |
+| Auction | 291, 164, 137, 133 | 6 | 0 |
+| Auction with a messenger | 167, 165, 331, 137 | 4 | 3 |
+| Trained by practice | 302, 327, 123, 121 | 7 | 2 |
+
+*The trained drones do not win here.* The simplest method got to half the course first with all four seeds. Most of the course's space is one large hall at the far end of a long, narrow route, so what counts is how soon anybody gets through to it. The trained network only ever practised in made-up caves. In two of its four flights nobody got through until about 300 seconds in. Four flights on one course are too few to rank the methods, but there is no sign that its practice carries over.
+
+*The third mannequin was missed every time.* The drones search with the laser, and treat a place as done once the laser has mapped it. In two flights that were checked, the other two mannequins were in view of a heat camera in 41 to 59 pictures. This one was in only 5 to 7, taken in passing from more than 3 metres. Planning for what the heat camera has seen, and not only the laser, is the obvious next improvement. It is not built.
+
+*What this does not show.* It is a demonstration, not a fair test. There is only one such course, and the tight-passage flying was repaired by watching flights on it (with other seeds). The results cannot be compared with those of the real teams: their robots had to work out their own position, cope with smoke, and identify 40 objects of ten kinds, all in real rock.
+
+*Check it yourself.* `node bench/course.mjs` flies any of the 24 that are missing from `bench/results/course.jsonl`. The scan itself is not stored with the code, because DARPA's copy does not say what others may do with it. `train/course.py` rebuilds the course from a download of it. Without the file the button does not appear.
+
+**Tight gaps.** In the made-up caves the map is made of 1 metre boxes, so a narrow gap can look like solid rock. If a drone can see cave beyond but knows no way there, it tries gaps that its laser beams pass through.
 
 **What is simplified.** Drones know their exact position, which real ones underground have to estimate. The "% mapped" figure is the referee's score, and no drone sees it. Wall shading on screen uses the true surface angle; drones are not given it. People do not move or call out. A drone is destroyed only by you, by rubble or by an empty battery, not by bumping into a wall.

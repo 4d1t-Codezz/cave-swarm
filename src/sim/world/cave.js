@@ -89,7 +89,7 @@ export function makeCave(seed) {
       D[i + j * SY + k * SZ] = Math.round(Math.max(-4, Math.min(30, d)) * Q);
     }
   }
-  const cave = { seed, D, rooms, links, tunnels };
+  const cave = { seed, D, rooms, links, tunnels, cell: CELL, org: [0, 0, 0], n: [NX, NY, NZ] };
   // Stalactites hang from chamber roofs, stalagmites stand below them, and some have joined into columns.
   const cone = (x, y, z0, z1, rad) => { // thick at z0, thin at z1
     const h = Math.abs(z1 - z0), s = Math.sign(z1 - z0), R = rad + 3, up = Math.max(z0, z1) + 1, dn = Math.min(z0, z1) - 1;
@@ -110,9 +110,17 @@ export function makeCave(seed) {
   return cave;
 }
 
+// A cave made from a real survey (see train/course.py): the same kind of grid, read from a file.
+export async function loadCave(bytes) {
+  const b = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), L = new DataView(b).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, L))), D = new Int16Array(b, 4 + L), nx = h.n[0];
+  for (let i = 0; i < D.length; i++) if (i % nx) D[i] += D[i - 1]; // stored as differences, which pack smaller
+  return { ...h, real: true, D, rooms: [], links: [], tunnels: [] };
+}
+export const fresh = c => ({ ...c, D: c.D.slice() }); // a copy to fly in, because tunnels can be brought down
+
 export function dist(c, x, y, z) { // metres to the nearest rock, blended between the 8 surrounding samples
-  x /= CELL; y /= CELL; z /= CELL; if (!(x > 0 && y > 0 && z > 0 && x < NX - 1 && y < NY - 1 && z < NZ - 1)) return -1;
-  const i = x | 0, j = y | 0, k = z | 0, u = x - i, v = y - j, w = z - k, n = i + j * SY + k * SZ, D = c.D;
+  const { D, cell, org, n: N } = c, SY = N[0], SZ = SY * N[1]; x = (x - org[0]) / cell; y = (y - org[1]) / cell; z = (z - org[2]) / cell; if (!(x > 0 && y > 0 && z > 0 && x < N[0] - 1 && y < N[1] - 1 && z < N[2] - 1)) return -1;
+  const i = x | 0, j = y | 0, k = z | 0, u = x - i, v = y - j, w = z - k, n = i + j * SY + k * SZ;
   const a = D[n] + (D[n + 1] - D[n]) * u, b = D[n + SY] + (D[n + SY + 1] - D[n + SY]) * u, e = D[n + SZ] + (D[n + SZ + 1] - D[n + SZ]) * u, f = D[n + SZ + SY] + (D[n + SZ + SY + 1] - D[n + SZ + SY]) * u;
   const p = a + (b - a) * v, q = e + (f - e) * v; return (p + (q - p) * w) / Q;
 }
@@ -120,27 +128,31 @@ export function normal(c, x, y, z, o) { // direction pointing from the rock into
   const h = 0.3, a = dist(c, x + h, y, z) - dist(c, x - h, y, z), b = dist(c, x, y + h, z) - dist(c, x, y - h, z), d = dist(c, x, y, z + h) - dist(c, x, y, z - h), l = Math.hypot(a, b, d) || 1; o[0] = a / l; o[1] = b / l; o[2] = d / l; return o;
 }
 export function ray(c, x, y, z, dx, dy, dz, max) { // distance along a laser beam to the first rock, or -1 if nothing within max
-  const D = c.D; let t = 0, d = 0, pt = 0; x /= CELL; y /= CELL; z /= CELL; const ex = dx / CELL, ey = dy / CELL, ez = dz / CELL;
+  const { D, cell, org, n: N } = c, NX = N[0], NY = N[1], NZ = N[2], SY = NX, SZ = NX * NY, x0 = x, y0 = y, z0 = z; let t = 0, d = 0, pt = 0; x = (x - org[0]) / cell; y = (y - org[1]) / cell; z = (z - org[2]) / cell; const ex = dx / cell, ey = dy / cell, ez = dz / cell;
   for (let s = 0; s < 160; s++) {
     const X = x + ex * t, Y = y + ey * t, Z = z + ez * t;
     if (!(X > 0 && Y > 0 && Z > 0 && X < NX - 1 && Y < NY - 1 && Z < NZ - 1)) d = -1;
     else { const i = X | 0, j = Y | 0, k = Z | 0, u = X - i, v = Y - j, w = Z - k, n = i + j * SY + k * SZ, m = n + SZ, a = D[n], b = D[n + SY], e = D[m], f = D[m + SY], p = a + (D[n + 1] - a) * u, q = e + (D[m + 1] - e) * u, P = p + (b + (D[n + SY + 1] - b) * u - p) * v, R = q + (f + (D[m + SY + 1] - f) * u - q) * v; d = (P + (R - P) * w) / Q; }
-    if (d < 0.02) { if (d < 0) { x *= CELL; y *= CELL; z *= CELL; let lo = pt, hi = t; for (let i = 0; i < 6; i++) { const m = (lo + hi) / 2; if (dist(c, x + dx * m, y + dy * m, z + dz * m) > 0) lo = m; else hi = m; } t = hi; } return t <= max ? t : -1; }
+    if (d < 0.02) { if (d < 0) { x = x0; y = y0; z = z0; let lo = pt, hi = t; for (let i = 0; i < 6; i++) { const m = (lo + hi) / 2; if (dist(c, x + dx * m, y + dy * m, z + dz * m) > 0) lo = m; else hi = m; } t = hi; } return t <= max ? t : -1; }
     pt = t; t += d * 0.75 + 0.02; if (t > max) return -1;
   }
   return t;
 }
-export function reachable(c, cell) { // every map cell a drone could ever get to: used only for scoring
-  const n = SIZE.map(s => Math.round(s / cell)), A = new Uint8Array(n[0] * n[1] * n[2]), id = (i, j, k) => i + n[0] * (j + n[1] * k), st = [c.start.map((v, i) => Math.floor((v + (i === 2 ? 1.2 : 0)) / cell))], list = [];
+export function reachable(c, { n, cell }) { // every map cell a drone could ever get to: used only for scoring
+  const room = c.room || 0.5, A = new Uint8Array(n[0] * n[1] * n[2]), id = (i, j, k) => i + n[0] * (j + n[1] * k), st = [c.start.map((v, i) => Math.floor((v + (i === 2 ? 1.2 : 0)) / cell))], list = [];
+  if (c.real) { // tight passages: follow them on the cave's own finer grid, with room for a drone's body, and count every map cell that has some of that space in it
+    const { D, org } = c, [a, b, e] = c.n, N = [1, -1, a, -a, a * b, -a * b], S = new Uint8Array(D.length), q = [Math.round((c.start[0] - org[0]) / c.cell) + a * (Math.round((c.start[1] - org[1]) / c.cell) + b * Math.round((c.start[2] + 1.2 - org[2]) / c.cell))], min = room * Q; S[q[0]] = 1; A.fill(0);
+    while (q.length) { const i = q.pop(), g = id(...[i % a, Math.floor(i / a) % b, Math.floor(i / a / b)].map((v, k) => Math.floor((v * c.cell + org[k]) / cell))); if (!A[g]) { A[g] = 1; list.push(g); } for (const o of N) if (!S[i + o] && D[i + o] >= min) { S[i + o] = 1; q.push(i + o); } } return Int32Array.from(list);
+  }
   A[id(...st[0])] = 1;
-  while (st.length) { const [i, j, k] = st.pop(); list.push(id(i, j, k)); for (const [a, b, d] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) { const x = i + a, y = j + b, z = k + d; if (x < 0 || y < 0 || z < 0 || x >= n[0] || y >= n[1] || z >= n[2] || A[id(x, y, z)]) continue; if (dist(c, (x + 0.5) * cell, (y + 0.5) * cell, (z + 0.5) * cell) < 0.5) continue; A[id(x, y, z)] = 1; st.push([x, y, z]); } }
+  while (st.length) { const [i, j, k] = st.pop(); list.push(id(i, j, k)); for (const [a, b, d] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) { const x = i + a, y = j + b, z = k + d; if (x < 0 || y < 0 || z < 0 || x >= n[0] || y >= n[1] || z >= n[2] || A[id(x, y, z)]) continue; if (dist(c, (x + 0.5) * cell, (y + 0.5) * cell, (z + 0.5) * cell) < room) continue; A[id(x, y, z)] = 1; st.push([x, y, z]); } }
   return Int32Array.from(list);
 }
 // Places where a tunnel could fall in: along each tunnel, away from the chambers.
-export function weakSpots(c) { const out = []; for (const T of c.tunnels) for (let i = 1; i < T.length - 1; i++) for (const u of [0, 0.5]) { const p = T[i].map((v, k) => v + (T[i + 1][k] - v) * u); if (dist(c, p[0], p[1], p[2]) < 0.5 || c.rooms.some(o => Math.hypot((p[0] - o.x) / (o.rx + 3), (p[1] - o.y) / (o.ry + 3), (p[2] - o.z) / (o.rz + 3)) < 1)) continue; if (Math.hypot(p[0] - c.start[0], p[1] - c.start[1]) < 14 || out.some(o => Math.hypot(p[0] - o.at[0], p[1] - o.at[1], p[2] - o.at[2]) < 11)) continue; out.push({ at: p.slice(0, 3), r: p[3] + 2.6 }); } return out; }
+export function weakSpots(c) { if (c.weak) return c.weak; const out = []; for (const T of c.tunnels) for (let i = 1; i < T.length - 1; i++) for (const u of [0, 0.5]) { const p = T[i].map((v, k) => v + (T[i + 1][k] - v) * u); if (dist(c, p[0], p[1], p[2]) < 0.5 || c.rooms.some(o => Math.hypot((p[0] - o.x) / (o.rx + 3), (p[1] - o.y) / (o.ry + 3), (p[2] - o.z) / (o.rz + 3)) < 1)) continue; if (Math.hypot(p[0] - c.start[0], p[1] - c.start[1]) < 14 || out.some(o => Math.hypot(p[0] - o.at[0], p[1] - o.at[1], p[2] - o.at[2]) < 11)) continue; out.push({ at: p.slice(0, 3), r: p[3] + 2.6 }); } return out; }
 export function collapse(c, { at, r }) { // fills a stretch of tunnel with boulders, and returns which bits of it used to be air
-  const was = new Set();
-  const R = r + 1.5, lo = at.map(v => Math.max(0, Math.floor((v - R) / CELL))), hi = at.map((v, i) => Math.min([NX, NY, NZ][i] - 1, Math.ceil((v + R) / CELL)));
-  for (let k = lo[2]; k <= hi[2]; k++) for (let j = lo[1]; j <= hi[1]; j++) for (let i = lo[0]; i <= hi[0]; i++) { const x = i * CELL, y = j * CELL, z = k * CELL, d = Math.hypot(x - at[0], y - at[1], z - at[2]) - r + 0.8 * Math.sin(x * 1.9) * Math.sin(y * 2.1 + 1) * Math.sin(z * 2.3 + 2), n = i + j * SY + k * SZ; if (d * Q * 0.8 < c.D[n]) { if (d < 0 && c.D[n] > 0) was.add(n); c.D[n] = Math.round(Math.max(-4, d * 0.8) * Q); } }
-  return (x, y, z) => was.has(Math.round(x / CELL) + Math.round(y / CELL) * SY + Math.round(z / CELL) * SZ);
+  const was = new Set(), { cell: CELL, org, n: [NX, NY, NZ] } = c, SY = NX, SZ = NX * NY;
+  const R = r + 1.5, lo = at.map((v, i) => Math.max(0, Math.floor((v - org[i] - R) / CELL))), hi = at.map((v, i) => Math.min([NX, NY, NZ][i] - 1, Math.ceil((v - org[i] + R) / CELL)));
+  for (let k = lo[2]; k <= hi[2]; k++) for (let j = lo[1]; j <= hi[1]; j++) for (let i = lo[0]; i <= hi[0]; i++) { const x = org[0] + i * CELL, y = org[1] + j * CELL, z = org[2] + k * CELL, d = Math.hypot(x - at[0], y - at[1], z - at[2]) - r + 0.8 * Math.sin(x * 1.9) * Math.sin(y * 2.1 + 1) * Math.sin(z * 2.3 + 2), n = i + j * SY + k * SZ; if (d * Q * 0.8 < c.D[n]) { if (d < 0 && c.D[n] > 0) was.add(n); c.D[n] = Math.round(Math.max(-4, d * 0.8) * Q); } }
+  return (x, y, z) => was.has(Math.round((x - org[0]) / CELL) + Math.round((y - org[1]) / CELL) * SY + Math.round((z - org[2]) / CELL) * SZ);
 }

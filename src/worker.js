@@ -1,14 +1,15 @@
 // Runs the simulation off the main thread and streams what happened to the screen.
 import { Sim, DT } from './sim/sim.js';
 import { Tour } from './sim/tour.js';
-import { normal } from './sim/world/cave.js';
+import { normal, loadCave, fresh } from './sim/world/cave.js';
 import { News } from './news.js';
 
 const PER = 6; // keep one displayed laser point per 1/6 m, per drone
 let sim, speed = 1, paused = false, clock = 0, last = 0, seen, n, pos, aux, birth, live, ln, nm = [0, 0, 0], gen = 0, tour = null, news, slow = 0, fine;
 function put(x, y, z, id, a, b, c, t) { pos[n * 4] = x / 200 * 65535; pos[n * 4 + 1] = y / 200 * 65535; pos[n * 4 + 2] = z / 200 * 65535; pos[n * 4 + 3] = id * 4096 + Math.floor(Math.random() * 4096); aux[n * 4] = a; aux[n * 4 + 1] = b; aux[n * 4 + 2] = c; birth[n] = t; n++; }
-function begin(seed, guided, method) {
-  sim = new Sim({ seed, method }); tour = guided ? new Tour(sim) : null; news = new News(sim); fine = new Set(); clock = 0; last = performance.now(); gen++;
+let course = null, asked = 0; // DARPA's real course, loaded the first time somebody asks for it
+function begin(seed, guided, method, real) {
+  sim = new Sim({ seed, method, cave: real ? fresh(course) : undefined }); tour = guided ? new Tour(sim) : null; news = new News(sim); fine = new Set(); clock = 0; last = performance.now(); gen++;
   seen = sim.drones.map(() => ({ at: new Int32Array(200 * 200 * 60), bits: [null] })); pos = new Uint16Array(4 * 262144); aux = new Int8Array(4 * 262144); birth = new Float32Array(262144); live = new Float32Array(4 * 262144); n = ln = 0;
   sim.onScan = (d, t) => {
     const { dir, range, n: N } = d.scan, p = d.pos, S = seen[d.id];
@@ -22,7 +23,7 @@ function begin(seed, guided, method) {
       normal(sim.cave, x, y, z, nm); put(x, y, z, d.id, nm[0] * 127, nm[1] * 127, nm[2] * 127, t + DT * i / N);
     }
   };
-  postMessage({ type: 'new', gen, seed, start: sim.start, team: sim.team, missing: sim.warm.people.length, weak: sim.weak }); flush();
+  postMessage({ type: 'new', gen, seed, real: !!real, start: sim.start, team: sim.team, missing: sim.warm.people.length, weak: sim.weak }); flush();
 }
 function route(b, map) { // planned route, smoothed for display
   const c = b.path.slice(0, 240).map(i => map.centre(i, [])), out = []; if (!c.length) return out; c[0] = b.pos.slice();
@@ -45,5 +46,8 @@ setInterval(() => {
   if (!sim) return; const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now; if (paused || sim.over) return;
   clock += dt * speed; let k = 0; while (sim.t < clock && performance.now() - now < 60 && !paused) { sim.step(); k++; if (tour && tour.check()) { paused = true; clock = sim.t; } } if (clock - sim.t > 0.2) clock = sim.t; if (k) flush(); if (sim.done()) sim.over = true;
 }, 12);
-onmessage = e => { const m = e.data; if (m.seed !== undefined) begin(m.seed, m.guided, m.method); if (m.kill !== undefined) { news.kill(m.kill); flush(); } if (m.cave !== undefined) { sim.cave_in(m.cave); sim.over = false; flush(); } if (m.speed) speed = m.speed; if (m.paused !== undefined) paused = m.paused; if (m.seed !== undefined && m.guided) paused = true; // time waits while the visitor reads the first screen
+onmessage = async e => {
+  const m = e.data; if (m.seed !== undefined) { const me = ++asked; if (m.real && !course) { sim = null; try { const r = await fetch(m.real); if (!r.ok) throw 0; course = await loadCave(await r.arrayBuffer()); } catch { if (me === asked) postMessage({ type: 'nocourse' }); return; } if (me !== asked) return; } begin(m.seed, m.guided, m.method, m.real); }
+  if (!sim) { if (m.speed) speed = m.speed; return; }
+   if (m.kill !== undefined) { news.kill(m.kill); flush(); } if (m.cave !== undefined) { sim.cave_in(m.cave); sim.over = false; flush(); } if (m.speed) speed = m.speed; if (m.paused !== undefined) paused = m.paused; if (m.seed !== undefined && m.guided) paused = true; // time waits while the visitor reads the first screen
   if (m.stage && tour) { while (!tour.hit && tour.stage !== 6) { sim.step(); tour.check(); } speed = tour.go(m.stage); paused = false; clock = sim.t; } if (m.skip) { while (sim.t < m.skip && !sim.done()) { sim.step(); if (n > 120000) flush(); } clock = sim.t; flush(); } };
