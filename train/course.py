@@ -1,5 +1,6 @@
 """Turns DARPA's survey of the SubT finals course (a million loose points) into a solid cave the simulator can fly in.
-python -I train/course.py   reads data/subt/, writes public/subt-finals.bin and data/subt/plan.png to check by eye."""
+python -I train/course.py   reads data/subt/, writes public/subt-finals.bin and data/subt/plan.png to check by eye.
+Source: systems_final.pcd and the prize round object list from https://bitbucket.org/subtchallenge/finals_ground_truth (DARPA Subterranean Challenge). No licence is stated there: do not publish the input or the output until that is settled."""
 import csv, gzip, json, struct, sys
 import numpy as np
 from pathlib import Path
