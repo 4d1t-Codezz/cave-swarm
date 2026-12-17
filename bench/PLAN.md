@@ -34,4 +34,4 @@ With this many measures, one or two could look different by luck. Only the decid
 
 **What decides it.** The same rule as before. The lowest average time until the base knows 90% of the cave wins and becomes the default, unless it reports clearly fewer people than "nearest". 600 seconds if it never gets there. If the trained network loses, it stays in the table and the better method stays the default.
 
-**Also reported, whatever they show:** the same measures as in test 1, and the trained network against "messenger", cave by cave. Error bars as in test 1. Three references fly the first 20 caves with "messenger": perfect radio, one drone and three drones. Raw missions go to `bench/results/test2.jsonl`.
+**Also reported, whatever they show:** the same measures as in test 1, and the trained network against "messenger", cave by cave. Error bars as in test 1. Three references fly the first 20 caves: one drone and three drones with "messenger", and perfect radio with the plain auction, since there is then no news to carry. Raw missions go to `bench/results/test2.jsonl`.
