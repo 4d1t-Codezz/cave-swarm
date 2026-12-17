@@ -1,5 +1,6 @@
 // How a drone decides which opening to take. The only part that differs between the methods in the benchmark: flying, mapping, battery and person checks are shared.
 // Every method gets the same list: openings (and warm spots to check) that the battery can afford. Scores are in "metres": lower is better.
+import { trained } from './trained.js';
 const gap = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const claim = (o, mates, t, K) => { let v = 0; for (const m of mates) if (m && m.goal && t - m.t < 25) { const d = gap(o.at, m.goal); if (d < 22) v += K * (1 - d / 22); } return v; }; // a teammate said it is going there
 const lowest = (list, f) => { let best = null, low = 1e9; for (const o of list) { const v = f(o); if (v < low) { low = v; best = o; } } return best; };
@@ -29,5 +30,6 @@ const auction = (list, b, t, mine) => {
     if (!best) return null; if (best.o) return best.o; busy.add(best.by); taken.push(best.at); }
 };
 // 5. Messenger: the same auction with one more job on the list, taking news back into radio range of the base (errand() in brain.js).
-export const METHODS = { solo, nearest, info, auction, messenger: auction };
+// 6. Trained: a neural network that takes the auction's choice as advice (trained.js).
+export const METHODS = { solo, nearest, info, auction, messenger: auction, trained: trained(auction) };
 export const BEST = 'messenger'; // the default: won the comparison on caves 501 to 540, by the rule written down in bench/PLAN.md

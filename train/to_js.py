@@ -1,0 +1,7 @@
+"""Pack a trained network for the browser. python to_js.py runs/<name>/<file>.pt [out.js]   Also writes a small test case, so the browser version can be checked against this one."""
+import sys, base64, json, torch, numpy as np; from policy import *
+f = sys.argv[1]; net = Net(); net.load_state_dict(torch.load(f, map_location='cpu')); q = net.state_dict(); v = np.concatenate([q[k].numpy().ravel() for k in ('mate.0.weight', 'mate.0.bias', 'mate.2.weight', 'mate.2.bias', 'job.0.weight', 'job.0.bias', 'job.2.weight', 'job.2.bias', 'out.0.weight', 'out.0.bias', 'out.2.weight', 'out.2.bias', 'lean')]).astype('<f4')
+out = sys.argv[2] if len(sys.argv) > 2 else HERE + '/../src/sim/brain/weights.js'; open(out, 'w', newline='').write(f"// {len(v)} learned numbers, written by train/to_js.py.\nexport const WEIGHTS = '{base64.b64encode(v.tobytes()).decode()}';\n")
+torch.manual_seed(1); n = 7; c, g, m, ok = torch.rand(1, K, NC) * 2 - .5, torch.rand(1, NG), torch.rand(1, K, D, NM), torch.arange(K)[None] < n; m[..., -1] = (torch.arange(D) % 2 == 0).float(); m = m * m[..., -1:]; c = c * ok[..., None]; y = net.double()(c.double(), g.double(), m.double(), ok)
+if len(sys.argv) < 3: json.dump(dict(jobs=c[0, :n].tolist(), me=g[0].tolist(), pairs=[[r for r in p if r[-1]] for p in m[0, :n].tolist()], out=y[0, :n].tolist()), open(HERE + '/../test/trained.json', 'w'))
+print(len(v), 'numbers written to', out)

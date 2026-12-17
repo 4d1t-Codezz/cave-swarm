@@ -18,6 +18,8 @@ export class Brain {
     const { map } = this; this.born ??= t; this.pos = me.pos; this.vel = me.vel; map.addScan(me.pos, me.scan); this.feel(me, dt); this.charge = me.charge; if (me.photo) this.heat.look(map, me.pos, me.photo, t);
     if (Math.hypot(me.pos[0] - this.ref[0], me.pos[1] - this.ref[1], me.pos[2] - this.ref[2]) > 1) { this.ref = me.pos.slice(); this.still = 0; } else this.still += dt;
     const R2 = this.ref2 ||= me.pos.slice(), far = Math.hypot(me.pos[0] - R2[0], me.pos[1] - R2[1], me.pos[2] - R2[2]) > 2.5; if (far || !this.path.length || this.mode === 'check') { this.ref2 = me.pos.slice(); this.linger = 0; } else this.linger = (this.linger || 0) + dt;
+    const C = this.crumbs ||= [], q = C.at(-1); if (!q || Math.hypot(me.pos[0] - q[0], me.pos[1] - q[1], me.pos[2] - q[2]) > 1) { C.push(me.pos.slice()); if (C.length > 12) C.shift(); } // where it has just been: the way out if it gets wedged
+    if (this.retreat && (t > this.retreat.until || Math.hypot(...this.retreat.at.map((v, k) => v - me.pos[k])) < 0.7)) { this.retreat = null; this.next = t; }
     const gone = this.mode === 'explore' && this.goal && !map.edges.has(this.goal.cell);
     if (t >= this.next || (gone && t >= this.next - 0.6)) { this.plan(t); this.next = t + 1; }
     return this.steer(t);
@@ -29,8 +31,8 @@ export class Brain {
     if (g && this.mode === 'explore' && ((near < 2 && this.still > 0.8) || this.still > 4)) { this.giveUp(this.goal.cell); this.still = 0; } // reached it, or stuck, and it is still "unknown": stop trying
     if (g && this.mode === 'check') { if (near < 1.4) this.seen = (this.seen || 0) + 1; if (this.seen >= 3) { this.views.push(g.slice()); this.seen = 0; } } else this.seen = 0; // three seconds of looking from one place, then try another angle
     if (map.state[s] !== FREE) for (const o of map.nb) if (map.state[s + o] === FREE) { s += o; break; }
-    const stuck = this.path.length && (t - this.since > 6 || this.linger > 5); // six seconds without getting closer: treat this spot as bad, and route around it or pick something else
-    if (stuck) { if (this.goal && this.mode === 'explore') this.giveUp(this.goal.cell); if (this.goal && this.mode === 'check') this.tired.push(this.goal.spot); for (const i of this.path.slice(0, 5)) { this.avoid[i] = Math.min(250, this.avoid[i] + 60); for (const o of map.nb) this.avoid[i + o] = Math.min(250, this.avoid[i + o] + 40); } this.since = t; this.linger = 0; this.best = 1e9; this.stucks = (this.stucks || 0) + 1; }
+    const stuck = this.path.length && (t - this.since > 6 || this.linger > 5 || (this.still > 2.5 && this.path.length > 3 && this.mode !== 'check')); // not getting closer, or pressed against something: treat this spot as bad, back out the way it came, and route around it or pick something else
+    if (stuck) { if (this.goal && this.mode === 'explore') this.giveUp(this.goal.cell); if (this.goal && this.mode === 'check') this.tired.push(this.goal.spot); const wedged = this.still > 2.5 && this.crumbs.length > 3; if (wedged) { this.retreat = { at: this.crumbs.at(-4), until: t + 3 }; this.still = 0; } for (const i of this.path.slice(0, 5)) { this.avoid[i] = Math.min(250, this.avoid[i] + (wedged ? 120 : 60)); for (const o of map.nb) this.avoid[i + o] = Math.min(250, this.avoid[i + o] + 40); } this.since = t; this.linger = 0; this.best = 1e9; this.stucks = (this.stucks || 0) + 1; }
     let h = map.index(this.home[0], this.home[1], this.home[2] + 1.6); if (map.state[h] !== FREE) for (const o of map.nb) if (map.state[h + o] === FREE) { h += o; break; }
     if (t >= this.homeAt || this.caves !== map.caved) { this.homeCost = flood(map, h, this.avoid).cost.slice(); this.homeAt = t + 4; this.caves = map.caved; } // how far every known place is from base
     let f = flood(map, s, this.avoid), list = openings(map, f, this.givenUp); if (!list.length) { let far = 0; for (const e of map.edges) if (f.cost[e] >= 1e9) far++; if (far > 12) { f = flood(map, s, this.avoid, true); list = openings(map, f, this.givenUp); } } // it can see cave beyond a gap that looks shut: try to squeeze through
@@ -40,7 +42,7 @@ export class Brain {
     for (const o of list) want.push(o);
     for (const o of this.heat.spots) { // skip it if the team has already looked from nine places up close, or a teammate is on it
       if (o.is !== 'maybe' || o.views >= 9 || this.mates.some((m, k) => m && m.goal && t - m.t < 45 && (k < this.id || this.mode !== 'check') && Math.hypot(m.goal[0] - o.at[0], m.goal[1] - o.at[1], m.goal[2] - o.at[2]) < 8) || this.tired.some(q => Math.hypot(q[0] - o.at[0], q[1] - o.at[1], q[2] - o.at[2]) < 2.6)) continue; const v = lookout(map, f, o.at, this.views); if (v) want.push(v); else if (o.d < 9) this.tired.push(o.at.slice()); } // warm spots worth a closer look
-    const tell = this.method === 'messenger' && !this.cut && this.errand(map, f, h); if (tell) want.push(tell);
+    const tell = (this.method === 'messenger' || this.method === 'trained') && !this.cut && this.errand(map, f, h); if (tell) want.push(tell);
     let out = false; const ok = want.filter(o => { const b = H[o.cell] < 1e9 ? H[o.cell] / 10 : o.cost + back; o.home = b; if (this.cut) return true; const trip = (o.cost + b) * perM + SPARE + 0.02; if (trip < this.charge) return true; if (2 * b * perM + SPARE + 0.04 < 1) out = true; return false; }); // can it get there and home again?
     if (mode === 'charge' ? !this.cut : !this.cut && this.charge < this.need + 0.015) return this.goHome('charge', f, h, back, atHome, t, mode);
     this.bids = null; const pick = METHODS[this.method](ok, this, t, g); this.ok = ok;
@@ -84,7 +86,8 @@ export class Brain {
   }
   steer(t) {
     const { map, path, pos, vel } = this, want = this.want; want[0] = want[1] = want[2] = 0;
-    if (path.length) {
+    if (this.retreat) { const a = this.retreat.at, x = a[0] - pos[0], y = a[1] - pos[1], z = a[2] - pos[2], d = Math.hypot(x, y, z) || 1, v = Math.min(2.5, d * 1.5 + 0.3); want[0] = x / d * v; want[1] = y / d * v; want[2] = z / d * v; }
+    else if (path.length) {
       let k = 0, bd = 1e9; const c = []; for (let i = 0; i < Math.min(path.length, 24); i++) { map.way(path[i], c); const d = Math.hypot(c[0] - pos[0], c[1] - pos[1], c[2] - pos[2]); if (d <= bd) { bd = d; k = i; } } if (k > 2) { path.splice(0, k - 1); k = 1; }
       let aim = map.way(path[Math.min(path.length - 1, k + 1)]); for (let i = k + 2; i < Math.min(path.length, k + 13); i++) { const q = map.way(path[i]); if (!this.clear(pos, q)) break; aim = q; } this.aim = aim;
       const dx = aim[0] - pos[0], dy = aim[1] - pos[1], dz = aim[2] - pos[2], d = Math.hypot(dx, dy, dz) || 1, rest = d + (path.length - k) * 0.5;
@@ -96,8 +99,8 @@ export class Brain {
     return this.brake([(want[0] - vel[0]) * 3.2, (want[1] - vel[1]) * 3.2, (want[2] - vel[2]) * 3.2]);
   }
   // Radio. hello() is the short status shout; reply() answers a teammate's hello with the map pieces it lacks.
-  hello(t) { return { id: this.id, t, pos: this.pos.slice(), vel: this.vel.slice(), goal: this.goal && this.goal.at.slice(), parked: this.mode === 'home' || this.mode === 'swap', charge: this.charge, have: this.map.have.slice(), ver: this.heat.ver.slice(), tired: this.tired, bids: this.bids, told: this.told, toldPeople: this.toldPeople }; }
+  hello(t) { return { id: this.id, t, pos: this.pos.slice(), vel: this.vel.slice(), goal: this.goal && this.goal.at.slice(), kind: !this.goal ? -1 : this.goal.spot ? 1 : this.goal.tell ? 2 : 0, parked: this.mode === 'home' || this.mode === 'swap', charge: this.charge, have: this.map.have.slice(), ver: this.heat.ver.slice(), tired: this.tired, bids: this.bids, told: this.told, toldPeople: this.toldPeople }; }
   reply(h) { return { map: this.map.missing(h.have, 30000), heat: this.heat.missing(h.ver) }; }
-  hear(h, r) { this.mates[h.id] = h; if (h.base) this.lastBase = this.pos.slice(); const know = h.base ? h.have : h.told; for (let s = 0; s < know.length; s++) if (know[s] > this.told[s]) this.told[s] = know[s]; for (const q of h.toldPeople) if (!this.toldPeople.some(p => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 2)) this.toldPeople.push(q.slice()); if (h.tired) for (const q of h.tired) if (!this.tired.some(p => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 1.5)) this.tired.push(q.slice()); // a teammate already gave up on deciding this one
+  hear(h, r) { this.mates[h.id] = h; if (h.base) { this.lastBase = this.pos.slice(); this.baseAt = h.t; } const know = h.base ? h.have : h.told; for (let s = 0; s < know.length; s++) if (know[s] > this.told[s]) this.told[s] = know[s]; for (const q of h.toldPeople) if (!this.toldPeople.some(p => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 2)) this.toldPeople.push(q.slice()); if (h.tired) for (const q of h.tired) if (!this.tired.some(p => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 1.5)) this.tired.push(q.slice()); // a teammate already gave up on deciding this one
     this.map.merge(r.map); this.heat.merge(r.heat); }
 }

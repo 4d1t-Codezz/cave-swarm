@@ -10,14 +10,14 @@ export class MyMap {
     this.blocked = new Uint8Array(this.N); this.onTrail = new Uint8Array(this.N); this.trail = new Map(); this.lastCell = -1; this.lastFlown = -1; this.caved = 0; this.gaps = new Map(); this.flownAt = new Map(); // trail: the exact lines drones flew, to notice a tunnel that has fallen in
     this.nearRock = new Uint8Array(this.N); // how many of the 6 neighbours are rock
     this.logs = Array.from({ length: team }, () => new Int32Array(4096)); this.have = new Int32Array(team); // every change, filed under who saw it first-hand
-    this.edges = new Set(); this.known = 0; // edges: free cells that touch the unknown ("frontiers")
+    this.edges = new Set(); this.known = 0; this.free = 0; // edges: free cells that touch the unknown ("frontiers")
     this.nb = [1, -1, nx, -nx, nx * ny, -nx * ny];
   }
   index(x, y, z) { const c = this.cell, i = Math.floor(x / c), j = Math.floor(y / c), k = Math.floor(z / c), n = this.n; return i < 1 || j < 1 || k < 1 || i >= n[0] - 1 || j >= n[1] - 1 || k >= n[2] - 1 ? -1 : i + this.sy * j + this.sz * k; }
   centre(i, o = []) { const c = this.cell; o[2] = (Math.floor(i / this.sz) + 0.5) * c; o[1] = (Math.floor(i % this.sz / this.sy) + 0.5) * c; o[0] = (i % this.sy + 0.5) * c; return o; }
   note(src, v) { let L = this.logs[src], n = this.have[src]; if (n === L.length) { const M = new Int32Array(n * 2); M.set(L); this.logs[src] = L = M; } L[n] = v; this.have[src] = n + 1; }
   set(i, s) {
-    const old = this.state[i]; if (old === s) return; this.state[i] = s; if (!old) this.known++;
+    const old = this.state[i]; if (old === s) return; this.state[i] = s; if (!old) this.known++; if (s === FREE) this.free++; else if (old === FREE) this.free--;
     const d = s === ROCK ? 1 : old === ROCK ? -1 : 0; for (const o of this.nb) { if (d) this.nearRock[i + o] += d; if (this.state[i + o] === FREE) this.check(i + o); } this.check(i);
   }
   check(i) { const S = this.state; if (S[i] === FREE && (!S[i + 1] || !S[i - 1] || !S[i + this.sy] || !S[i - this.sy] || !S[i + this.sz] || !S[i - this.sz])) this.edges.add(i); else this.edges.delete(i); }

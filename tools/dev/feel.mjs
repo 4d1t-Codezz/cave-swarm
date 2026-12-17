@@ -1,0 +1,4 @@
+// What the network sees in the full simulation, averaged, to compare with the practice world (train/feel.py). usage: feel.mjs seed...
+import { Sim } from '../../src/sim/sim.js'; const A = { jobs: [], self: [], pairs: [] }; let own = 0, n = 0;
+for (const seed of process.argv.slice(2).map(Number)) { const s = new Sim({ seed, method: 'trained' }), last = []; while (s.t < 130 && !s.done()) { s.step(); for (const d of s.drones) { const b = d.brain; if (!b.vote || b.vote.t === last[d.id]) continue; last[d.id] = b.vote.t; n++; own += b.vote.own; A.jobs.push(...b.seen6.jobs); A.self.push(b.seen6.me); A.pairs.push(...b.seen6.pairs.flat()); } } }
+for (const k in A) { const R = A[k], w = R[0].length; console.log(k, R.length, Array.from({ length: w }, (_, i) => { const m = R.reduce((a, r) => a + r[i], 0) / R.length; return m.toFixed(2) + '/' + Math.sqrt(R.reduce((a, r) => a + (r[i] - m) ** 2, 0) / R.length).toFixed(2); }).join(' ')); } console.log('decisions', n, 'own', own);

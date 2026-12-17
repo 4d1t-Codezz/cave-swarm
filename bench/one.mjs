@@ -1,7 +1,9 @@
 // Flies the missions it is given on stdin-style args and appends one JSON line per mission. Started by run.mjs.
 import { appendFileSync } from 'node:fs'; import { Sim } from '../src/sim/sim.js';
+import { use } from '../src/sim/brain/trained.js'; import { resolve } from 'node:path'; import { pathToFileURL } from 'node:url';
 const CAP = 600, [file, jobs] = process.argv.slice(2);
 for (const j of JSON.parse(jobs)) {
+  if (j.opt.net) { use((await import(pathToFileURL(resolve(j.opt.net)).href)).WEIGHTS); delete j.opt.net; }
   const s = new Sim({ seed: j.seed, ...j.opt }), P = s.warm.people, told = P.map(() => null), T = s.truth, D = s.drones, all = [], base = [], w0 = performance.now(); let wrong = 0, at = 0;
   while (s.t < CAP && !s.done()) { s.step();
     if (s.tick % 20 === 0) { let n = 0, m = 0; const B = s.base.map.state, M = D.map(d => d.brain.map.state); for (const i of T) { if (B[i]) m++; for (const q of M) if (q[i]) { n++; break; } } all.push(+(n / T.length).toFixed(4)); base.push(+(m / T.length).toFixed(4));
