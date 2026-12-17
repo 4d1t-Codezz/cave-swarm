@@ -28,10 +28,10 @@ With this many measures, one or two could look different by luck. Only the decid
 
 **The new method.** Trained: a small neural network (about 22,000 numbers) that sees the auction's choice as advice and then scores the list itself. It gets the same list of jobs as "messenger", the same maps, radio and batteries, and nothing else. It practised only in a fast copy of the world (`train/world.py`), on caves 10001 to 10440, and was checked there on 10441 to 10480.
 
-**How the network was picked.** Training runs were compared in the full simulation on practice caves 501 to 540. One idea was tried and dropped: letting drones wait in place as a radio link did not help. The network and all settings are frozen from the commit that contains this plan.
+**How the network was picked.** Training runs were compared in the full simulation on practice caves 501 to 540. One idea was tried and dropped: letting drones wait in place as a radio link did not help. Training longer was also worse: after 60 minutes the network scored better in the fast practice world (99 s against 104 s) but worse in the full simulation (116 s against 100 s, with "messenger" at 113 s), so it had started to learn quirks of the simplified world. The one used was saved after 35 minutes (step 1,100). Three networks were tried this way on the same 40 practice caves and the best was kept, so its practice score is probably a little flattering. The network and all settings are frozen from the commit that contains this plan.
 
 **Test caves.** 601 to 640, never flown before by any method. Every method flies all 40 once, with the same seeds.
 
 **What decides it.** The same rule as before. The lowest average time until the base knows 90% of the cave wins and becomes the default, unless it reports clearly fewer people than "nearest". 600 seconds if it never gets there. If the trained network loses, it stays in the table and the better method stays the default.
 
-**Also reported, whatever they show:** the same measures as in test 1, and the trained network against "messenger", cave by cave. Error bars as in test 1.
+**Also reported, whatever they show:** the same measures as in test 1, and the trained network against "messenger", cave by cave. Error bars as in test 1. Three references fly the first 20 caves with "messenger": perfect radio, one drone and three drones. Raw missions go to `bench/results/test2.jsonl`.
