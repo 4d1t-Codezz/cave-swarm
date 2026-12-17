@@ -1,6 +1,6 @@
 # How it works, in plain language
 
-Covers what exists now (steps 1 to 5). Updated as parts are added.
+The longer companion to the [README](../README.md).
 
 **The opening.** Seven steps before the full run, each one idea: the laser, choosing where to go, rock blocking radio, trading maps, telling a person from a warm rock, nobody being in charge, and learning by practice. It is the same simulation and the same drone code as the full run. The opening only decides when drones launch and when time pauses, so it can stop at a good moment. It always uses cave 77, picked because two drones lose contact, meet again and find someone quickly there. Every number is counted from the run. "How it works" reopens it.
 
@@ -76,13 +76,13 @@ Ride along with a drone to see its short list: the openings it is weighing up, h
 
 *Check it yourself.* `node bench/report.mjs test2` rebuilds the table from the raw missions in `bench/results/test2.jsonl`. `node bench/run.mjs test2 601 640 messenger,trained` flies any that are missing from that file.
 
-**DARPA's course.** In 2021 the US research agency DARPA held the finals of its Subterranean Challenge in a limestone mine in Louisville: robots had to search an underground course of tunnels, rooms and caves. DARPA later shared its own laser survey of that course. The "DARPA's course" button flies the swarm through it.
+**DARPA's course.** In 2021 the US research agency DARPA held the finals of its Subterranean Challenge in a limestone mine in Louisville: robots had to search an underground course of tunnels, rooms and caves. DARPA later shared its own laser survey of that course. The swarm was flown through it 24 times, and those results are below. **The course is not included here**, because nothing says whether the survey may be shared. The "DARPA's course" button appears only for somebody who has built the course file themselves.
 
 - *What is real.* The shape, from DARPA's survey points, and the listed positions of the objects in the prize round. Three of those were mannequins heated like a living person, and four were warm air vents. The drones look for the mannequins, and here the vents are only there to fool them. In the contest they counted as finds too.
 - *What was changed.* The survey is a thinned-out cloud of a million points, so it had to be turned into solid walls. Gaps narrower than half a metre were closed and walls came out about 5 cm thicker. The big cavern outside the gate was cut away, apart from the start area. The mannequins were moved by about 1 to 2 metres, to the nearest floor with room to sit. Smoke, moving obstacles and the other 33 objects are missing.
 - *What the drones do differently there.* Passages are often 2 to 3 metres wide with doorways just over 1 metre, so their maps use half-metre boxes. They also push off walls more gently, prefer a line that a drone has already flown, and keep right when two meet. Here, drones that meet bump into each other and are pushed apart. In the made-up caves they can pass through each other. That is rare: in the first two minutes of four missions checked, it happened twice in all.
 - *What was filled in.* The survey has holes. A spot counts as open only where the survey has a floor below it and a roof above it, and everything else became solid rock. So some real nooks may be missing. The course is full size, at the same scale as the survey.
-- *Where it comes from.* `systems_final.pcd` and the prize round object list, from the SubT Challenge team's repository at bitbucket.org/subtchallenge/finals_ground_truth. Credit: DARPA Subterranean Challenge. Its package file gives the licence as "None" and its readme sets no terms, so permission to reuse or share it is **unclear**. Neither the survey nor the course made from it may go public until that is settled.
+- *Where it comes from.* `systems_final.pcd` and the prize round object list, from the SubT Challenge team's repository at bitbucket.org/subtchallenge/finals_ground_truth. Credit: DARPA Subterranean Challenge. Its package file gives the licence as "None" and its readme sets no terms, so permission to reuse or share it is **unclear**. So neither the survey nor the course made from it is in this project.
 - *How it checks out.* All 40 object positions in DARPA's list fall on the edge of open space in the rebuilt course, and those positions were not used to build it.
 
 *How they did.* Each of the six methods flew it four times, with different random seeds. In all 24 flights at least one mannequin was found, and nothing was wrongly reported as a person. Between 89% and 100% of the course was mapped, and 11 of 144 drones ran out of battery inside.
@@ -102,7 +102,7 @@ Ride along with a drone to see its short list: the openings it is weighing up, h
 
 *What this does not show.* It is a demonstration, not a fair test. No separate plan was written down before these 24 flights, only the seeds, the time limit and this warning in `bench/course.mjs`. Which numbers to show was chosen afterwards, and the time until the base knows the course, which decided the main table, was not recorded. There is only one such course, and the tight-passage flying was repaired by watching flights on it (with other seeds). The results cannot be compared with those of the real teams: their robots had to work out their own position, cope with smoke, and identify 40 objects of ten kinds, all in real rock.
 
-*Check it yourself.* `node bench/course.mjs` flies any of the 24 that are missing from `bench/results/course.jsonl`. The scan itself is not stored with the code, because DARPA's copy does not say what others may do with it. `train/course.py` rebuilds the course from a download of it. Without the file the button does not appear.
+*Check it yourself.* `node bench/course.mjs` flies any of the 24 that are missing from `bench/results/course.jsonl`. That needs the course file, which `train/course.py` rebuilds from a download of the survey. Three of the tests need it too, and are skipped without it.
 
 **Tight gaps.** In the made-up caves the map is made of 1 metre boxes, so a narrow gap can look like solid rock. If a drone can see cave beyond but knows no way there, it tries gaps that its laser beams pass through.
 
