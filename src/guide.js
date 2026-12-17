@@ -21,7 +21,7 @@ const STEPS = [
     n: i => i.targets ? `Right now the six are heading for ${words[i.targets]} different place${i.targets > 1 ? 's' : ''}.` : 'Launching.' },
 ];
 if (WINNER === 'trained') STEPS.push({ h: 'And they learned by practising', p: `The auction is a rule a person wrote. Each drone also carries a small neural network that hears the auction’s advice and then decides for itself. It learned by flying ${num(lesson.days)} days’ worth of missions in a fast copy of this world, in ${lesson.caves} other caves.`, curve: true,
-  n: i => i.votes?.n ? `In the last few seconds the six made ${num(i.votes.n)} decisions and went against the auction in ${num(i.votes.own)}.` : 'Watching them decide.' });
+  n: i => i.votes?.n ? `Since you opened this step, the six have made ${num(i.votes.n)} decisions and gone against the auction in ${num(i.votes.own)}.` : 'Watching them decide.' });
 STEPS.at(-1).next = 'Start the full run'; const END = STEPS.length - 1; STEPS[0].p = STEPS[0].p.replace('seven short', `${words[END]} short`);
 function curve() { // how practice paid off, from the training log
   const L = lesson.points, W = 420, H = 104, top = 12, lo = Math.min(...L.map(p => p[1])) - 4, hi = Math.max(lesson.auction, ...L.map(p => p[1])) + 4, X = d => d / L.at(-1)[0] * W, Y = v => top + (hi - v) / (hi - lo) * (H - top), y0 = Y(lesson.auction), tail = L.slice(-5).reduce((a, p) => a + p[1], 0) / Math.min(5, L.length);
