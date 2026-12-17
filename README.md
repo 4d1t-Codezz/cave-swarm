@@ -1,14 +1,16 @@
 # Cave Swarm
 
+**[Play it in your browser](https://4d1t-codezz.github.io/cave-swarm/)** (best on a computer with a decent graphics card)
+
 Six drones fly into a pitch-black cave none of them has seen. They map it with lasers, look for five missing people with heat cameras, and bring the news back out. Nobody steers them and none of them is in charge. It all runs live in your browser.
 
 ![Six drones mapping a cave in the dark, each dot one laser hit, at four times normal speed](docs/swarm.webp)
 
 Every dot is one simulated laser hit. The cave looks empty until a drone has seen it, because until then nobody knows what is there.
 
-## Run it
+## Run it yourself
 
-You need [Node.js](https://nodejs.org) and a computer with a decent graphics card.
+You need [Node.js](https://nodejs.org).
 
 ```
 npm install
