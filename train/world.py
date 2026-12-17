@@ -2,7 +2,8 @@
 A cave is a web of about a thousand spots (see export.mjs). Each drone only has its own set of known spots, shared by radio, as in the real simulation.
 Nothing here is used by the demo. It exists so the policy can practise on hundreds of thousands of missions. The grade always comes from the full simulation."""
 import glob, os, numpy as np, torch
-HERE = os.path.dirname(os.path.abspath(__file__)); K = 12; S = 15; D = 6
+HERE = os.path.dirname(os.path.abspath(__file__)); K = 13; S = 15  # K: 10 openings, a warm spot, the trip back with news, and waiting here as a radio link
+D = 6
 PERM, SPARE = 0.00103 * 1.12, 0.06
 TUNE = dict(pull=14, near=22, stick=8, spread=70, tell=26, person=50)
 
@@ -59,29 +60,29 @@ class World:
         E, N, c = s.E, s.N, s.cave; known = s.known; unk = ~known; J = s.d['J'][c]; F = torch.zeros_like(known)
         flat = J.view(E, 1, -1).expand(E, D, N * 20); F = known & unk.gather(2, flat).view(E, D, N, 20).any(-1); F[..., N - 1] = False
         dist = s.d['L'][c[:, None], s.pos].float() / 10; cost = torch.where(F, dist, 1e9); P = s.d['P'][c]; home = s.d['L'][c, s.d['start'][c]].float() / 10; cells, ok = [], []
-        for _ in range(K - 2):
+        for _ in range(10):
             v, i = cost.min(-1); cells.append(i); ok.append(v < 1e8); q = P[s.e[:, None], i]; cost = torch.where((P[:, None] - q[:, :, None]).pow(2).sum(-1) < 81, 1e9, cost)
         # warm spots: noticed, undecided, and no teammate already on it
         sp = s.d['spots'][c]; maybe = (s.ev > 0.12) & (s.ev < 1); on = ((s.hgoal[:, :, :, None] == sp[:, None, None]) & (s.hkind == 1)[..., None] & ((s.t[:, None, None] - s.ht) < 45)[..., None]); idx = torch.arange(D, device=s.dev); lower = (idx[None, :] < idx[:, None])[None, :, :, None]; on = (on & (lower | (s.kind != 1)[:, :, None, None])).any(2)
         sc = torch.where(maybe & ~on, dist.gather(2, sp[:, None].expand(E, D, S)), 1e9); v, i = sc.min(-1); cells.append(sp.gather(1, i)); ok.append(v < 1e8)
         W = s.d['W'][c]; news = 2.5 * ((known & ~s.told) * W[:, None]).sum(-1); people = (s.kp & ~s.tp).sum(-1); st = s.d['start'][c][:, None].expand(E, D); tellc = s.air(s.pos, s.lastbase); far = tellc < 3; tellc = torch.where(far, s.air(s.pos, st), tellc)
-        cells.append(st); ok.append(((news >= 1500) | (people > 0)) & (s.pos != st)); cell = torch.stack(cells, -1); ok = torch.stack(ok, -1); kind = torch.zeros(K, dtype=torch.int64, device=s.dev); kind[K - 2] = 1; kind[K - 1] = 2
-        cst = dist.gather(2, cell); cst[..., K - 1] = tellc; back = home.gather(1, cell.view(E, -1)).view(E, D, K); sight = s.d['V'][c[:, None, None], cell]; near = (s.xyz(cell)[:, :, :, None] - P[:, None, None]).pow(2).sum(-1) < 196
-        seen = (((sight & 1) > 0) & near & unk[:, :, None]) * W[:, None, None]; gain = seen.sum(-1); edge = (near & F[:, :, None] & ((s.xyz(cell)[:, :, :, None] - P[:, None, None]).pow(2).sum(-1) < 81)).sum(-1); gain = (gain * 0.8 + edge * 90.) * s.fog[s.e[:, None, None], cell]; gain = (gain * (1 + (gain / 620) ** 2.2)).clamp(max=9000); gain[..., K - 2:] = 0  # the demo's guess also counts blank space that turns out to be rock; this curve makes the spread match it
-        h = home.gather(1, s.pos); trip = (cst + back) * PERM + SPARE + 0.02; afford = trip < s.charge[..., None]; out = (ok & ~afford & (2 * back * PERM + SPARE + 0.04 < 1)).any(-1)
+        cells.append(st); ok.append(((news >= 1500) | (people > 0)) & (s.pos != st)); cells.append(s.pos); ok.append(torch.stack(ok, -1).any(-1)); cell = torch.stack(cells, -1); ok = torch.stack(ok, -1); kind = torch.zeros(K, dtype=torch.int64, device=s.dev); kind[10] = 1; kind[11] = 2; kind[12] = 3
+        cst = dist.gather(2, cell); cst[..., 11] = tellc; cst[..., 12] = 0; back = home.gather(1, cell.view(E, -1)).view(E, D, K); sight = s.d['V'][c[:, None, None], cell]; near = (s.xyz(cell)[:, :, :, None] - P[:, None, None]).pow(2).sum(-1) < 196
+        seen = (((sight & 1) > 0) & near & unk[:, :, None]) * W[:, None, None]; gain = seen.sum(-1); edge = (near & F[:, :, None] & ((s.xyz(cell)[:, :, :, None] - P[:, None, None]).pow(2).sum(-1) < 81)).sum(-1); gain = (gain * 0.8 + edge * 90.) * s.fog[s.e[:, None, None], cell]; gain = (gain * (1 + (gain / 620) ** 2.2)).clamp(max=9000); gain[..., 10:] = 0  # the demo's guess also counts blank space that turns out to be rock; this curve makes the spread match it
+        h = home.gather(1, s.pos); trip = (cst + back) * PERM + SPARE + 0.02; afford = trip < s.charge[..., None]; out = (ok & ~afford & (kind < 3) & (2 * back * PERM + SPARE + 0.04 < 1)).any(-1)
         s.J = dict(cell=cell, ok=ok & afford, cost=cst, back=back, gain=gain, kind=kind, news=news, people=people, home=h, out=out); return s.J
     def worth(s, j):
-        T = TUNE; o = j['cost'] - T['pull'] * torch.log1p(j['gain'] / 100); o[..., K - 2] = j['cost'][..., K - 2] - 35; o[..., K - 1] = j['cost'][..., K - 1] - T['tell'] * torch.log1p(j['news'] / 3000) - T['person'] * j['people'].clamp(max=2); mine = (s.xyz(j['cell']) - s.xyz(s.goal)[:, :, None]).norm(dim=-1) < 6; j['mine'] = mine & (s.kind[..., None] == j['kind']); return torch.where(j['ok'], o - mine * T['stick'], 1e9)
+        T = TUNE; o = j['cost'] - T['pull'] * torch.log1p(j['gain'] / 100); o[..., 12] = 30; o[..., 10] = j['cost'][..., 10] - 35; o[..., 11] = j['cost'][..., 11] - T['tell'] * torch.log1p(j['news'] / 3000) - T['person'] * j['people'].clamp(max=2); mine = (s.xyz(j['cell']) - s.xyz(s.goal)[:, :, None]).norm(dim=-1) < 6; j['mine'] = mine & (s.kind[..., None] == j['kind']); return torch.where(j['ok'], o - mine * T['stick'], 1e9)
     def auction(s, j, tell=True):
         """The hand-written winner, so both worlds can be compared and so training has something to start from."""
-        v = s.worth(j); v = v if tell else torch.cat([v[..., :-1], torch.full_like(v[..., -1:], 1e9)], -1); E = s.E; top, i = v.topk(10, largest=False); s.bids = j['cell'].gather(2, i); s.bidv = top
+        v = s.worth(j).clone(); v[..., 12 if tell else 11:] = 1e9; E = s.E; top, i = v.topk(10, largest=False); s.bids = j['cell'].gather(2, i); s.bidv = top
         own = torch.eye(D, dtype=torch.bool, device=s.dev); cells = s.bids[:, None].expand(E, D, D, 10).reshape(E * D, D, 10); val = torch.where((s.contact | own)[..., None], s.bidv[:, None].expand(E, D, D, 10), 1e9).reshape(E * D, D, 10).clone(); P = s.xyz(s.bids)[:, None].expand(E, D, D, 10, 3).reshape(E * D, D, 10, 3); me = torch.arange(D, device=s.dev).repeat(E); a = torch.arange(E * D, device=s.dev); pick = torch.full((E * D,), -1, device=s.dev); live = torch.ones(E * D, dtype=torch.bool, device=s.dev); pen = torch.zeros_like(val)
         for _ in range(D):
             m, k = (val + pen).view(E * D, -1).min(-1); who = k // 10; b = k % 10; got = live & (m < 1e8); hit = got & (who == me); pick = torch.where(hit, b, pick); live = got & ~hit; q = P[a, who, b]; d = (P - q[:, None, None]).norm(dim=-1); pen = torch.where(live[:, None, None] & (d < TUNE['near']), pen + TUNE['spread'] * (1 - d / TUNE['near']), pen); val[a, who] = torch.where(live[:, None], 1e9, val[a, who])
         pick = pick.view(E, D); k = i.gather(2, pick.clamp(min=0)[..., None])[..., 0]; return torch.where(pick < 0, -1, k)
     def alone(s, j):
         """Everyone picks for themselves, but keeps away from places a teammate has claimed ("biggest promise" in the demo)."""
-        v = s.worth(j)[..., :-1].clone(); d = (s.xyz(j['cell'])[:, :, :-1, None] - s.xyz(s.hgoal)[:, :, None]).norm(dim=-1); claim = ((d < 22) & (s.hkind >= 0)[:, :, None] & ((s.t[:, None, None] - s.ht) < 25)[:, :, None]) * 60 * (1 - d / 22); v = v + claim.sum(-1); m, k = v.min(-1); return torch.where(m < 1e8, k, -1)
+        v = s.worth(j)[..., :11].clone(); d = (s.xyz(j['cell'])[:, :, :11, None] - s.xyz(s.hgoal)[:, :, None]).norm(dim=-1); claim = ((d < 22) & (s.hkind >= 0)[:, :, None] & ((s.t[:, None, None] - s.ht) < 25)[:, :, None]) * 60 * (1 - d / 22); v = v + claim.sum(-1); m, k = v.min(-1); return torch.where(m < 1e8, k, -1)
     def act(s, k, j):
         """Take job k (or -1: nothing worth doing). Battery and going home are decided here, not by the policy, as in the demo."""
         N = s.N; fly = s.mode == 0; st = s.d['start'][s.cave][:, None].expand(s.E, D); low = s.charge < j['home'] * PERM + SPARE + 0.015; has = (k >= 0) & ~low & ~s.going; early = (s.t[:, None] < s.launch + 5)
@@ -91,7 +92,7 @@ class World:
         ok = (a <= s.left[..., None]) & (a + b <= tot + 0.6); nb = torch.where(ok, b, 1e9); _, n = nb.min(-1); went = a.gather(2, n[..., None])[..., 0]; n = torch.where(move, n, s.pos); went = torch.where(move, went, 0.); s.left = (s.left - went).clamp(min=0, max=12); s.pos = n; s.flown += went
         s.charge = torch.where(fly, s.charge - torch.where(move, 0.0052, 0.0041), s.charge); home = fly & ~has & ~idle & (s.pos == st); swap = home & (s.going | s.wantout); s.mode = torch.where(swap, 1, torch.where(home & ~swap, 2, s.mode)); s.timer = torch.where(swap, 11., s.timer - 1)
         ready = (s.mode == 1) & (s.timer <= 0); s.charge = torch.where(ready, 1., s.charge); s.mode = torch.where(ready, 0, s.mode); s.going = s.going & ~ready & fly; dead = (s.charge <= 0) & (s.mode == 0); s.mode = torch.where(dead, 4, s.mode)
-        wake = (s.mode == 2) & (j['ok'].any(-1) | (j['out'])); s.mode = torch.where(wake, torch.where(s.charge < 0.9, 1, 0), s.mode); s.timer = torch.where(wake & (s.charge < 0.9), 11., s.timer)
+        wake = (s.mode == 2) & (j['ok'][..., :12].any(-1) | (j['out'])); s.mode = torch.where(wake, torch.where(s.charge < 0.9, 1, 0), s.mode); s.timer = torch.where(wake & (s.charge < 0.9), 11., s.timer)
         s.t = s.t + 1; team = s.frac(s.known.any(1)); bf = s.frac(s.base); s.team_f, s.base_f = team, bf; s.t90 = torch.where((team >= 0.9) & (s.t90 > s.t), s.t, s.t90); s.b90 = torch.where((bf >= 0.9) & (s.b90 > s.t), s.t, s.b90); s.home = torch.where(((s.mode == 2) | (s.mode == 4)).all(1) & (s.home > s.t), s.t, s.home)
 
 def grade(data, choose, T=400, caves=None, seed=0, reps=1):
