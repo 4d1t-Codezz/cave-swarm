@@ -5,4 +5,4 @@ const [set, a, b, names] = process.argv.slice(2), file = fileURLToPath(new URL(`
 for (let seed = +a; seed <= +b; seed++) for (const name of names.split(',')) { const opt = VARIANTS[name] || (name.startsWith('~net ') && { method: 'trained', net: name.slice(5) }); if (!opt) throw Error('unknown method ' + name); if (!done.has(name + '/' + seed)) jobs.push({ name, seed, opt }); } // "~net file.js": a trained network that is still being tried out
 const total = jobs.length, t0 = Date.now(); let n = 0; console.log(`${total} missions to fly, ${done.size} already done`);
 const next = () => { const j = jobs.shift(); if (!j) return; const p = spawn(process.execPath, [fileURLToPath(new URL('one.mjs', import.meta.url)), file, JSON.stringify([j])], { stdio: 'inherit', windowsHide: true }); try { os.setPriority(p.pid, os.constants.priority.PRIORITY_LOW); } catch {} p.on('exit', c => { n++; if (c) console.log('FAILED', j.name, j.seed, 'code', c); if (n % 10 === 0 || n === total) console.log(`${n}/${total} after ${((Date.now() - t0) / 60000).toFixed(1)} min`); next(); }); };
-for (let k = 0; k < 3; k++) next();
+for (let k = 0; k < (+process.env.WORKERS || 3); k++) next();

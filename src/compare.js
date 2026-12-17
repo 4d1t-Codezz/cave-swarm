@@ -1,4 +1,4 @@
-// The compare screen: how five ways of deciding did on the same caves. Every number comes from bench/summary.json, which bench/report.mjs writes from the raw missions.
+// The compare screen: how six ways of deciding did on the same caves. Every number comes from bench/summary.json, which bench/report.mjs writes from the raw missions.
 import data from '../bench/summary.json';
 const $ = q => document.querySelector(q), el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 export const WAYS = {
@@ -7,6 +7,7 @@ export const WAYS = {
   info: { name: 'Biggest promise', text: 'Weigh the trip against how much new cave the opening might show.' },
   auction: { name: 'Auction', text: 'Radio those scores as bids. Everyone works through the same bids, so they agree on who goes where.' },
   messenger: { name: 'Auction with a messenger', text: 'The same, but taking the news back to the base is also a job a drone can win.' },
+  trained: { name: 'Trained by practice', text: 'A small neural network hears the auction’s advice, then decides for itself. It learned from simulated missions.' },
 };
 const ASK = {
   base90: { tab: 'News gets home', title: 'Seconds until the base knows 90% of the cave', unit: 's', low: true, better: d => `got the news home ${d} seconds sooner`, worse: d => `got the news home ${d} seconds later` },
@@ -30,7 +31,8 @@ export function makeCompare({ watch, current, pause }) {
     const W = data.methods[WINNER], far = p => [Math.abs(p.mean).toFixed(dg), Math.min(Math.abs(p.lo), Math.abs(p.hi)).toFixed(dg), Math.max(Math.abs(p.lo), Math.abs(p.hi)).toFixed(dg)], sure = p => p.lo > 0 || p.hi < 0, good = A.low ? W.vs[ask].mean < 0 : W.vs[ask].mean > 0, [size, lo, hi] = far(W.vs[ask]);
     const main = sure(W.vs[ask]) ? `“${WAYS[WINNER].name}” ${good ? A.better(size) : A.worse(size)} than “${WAYS.nearest.name}” on average, flying the same caves. The likely range is ${lo} to ${hi}.` : `The difference between “${WAYS[WINNER].name}” and “${WAYS.nearest.name}” here is small enough to be luck.`;
     const top1 = best !== WINNER && sure(data.methods[best].gap[ask]) ? ` “${WAYS[best].name}” did better still, by ${far(data.methods[best].gap[ask])[0]}${A.unit && ' seconds'}.` : '';
-    $('#verdict').textContent = ask === 'base90' ? `This is the number that picks the winner, chosen before any of these caves were flown. ${main}` : `${main}${top1}${sure(W.vs[ask]) || top1 ? ' This was not the deciding number, so treat it as a hint.' : ''}`;
+    const hand = data.methods.messenger.gap[ask], [hs, hl, hh] = far(hand), up = A.low ? hand.mean > 0 : hand.mean < 0, rule = WINNER !== 'trained' ? '' : sure(hand) ? ` Against the best hand-written method, “${WAYS.messenger.name}”, it ${up ? A.better(hs) : A.worse(hs)} (likely range ${hl} to ${hh}).` : ` Its lead over the best hand-written method, “${WAYS.messenger.name}”, is small enough to be luck.`; // messenger minus winner, cave by cave
+    $('#verdict').textContent = ask === 'base90' ? `This is the number that picks the winner, chosen before any of these caves were flown. ${main}${rule}` : `${main}${top1}${sure(W.vs[ask]) || top1 ? ' This was not the deciding number, so treat it as a hint.' : ''}`;
   };
   $('#asks').replaceChildren(...Object.entries(ASK).map(([k, a]) => { const b = el('button', '', a.tab); b.dataset.k = k; b.onclick = () => { ask = k; draw(); }; return b; }));
   $('#cintro').textContent = `Same drones, same batteries, same radios. The only thing that changes is how each one picks its next job. Every method flew the same ${data.n} caves, and none of those caves were used to tune anything.`;

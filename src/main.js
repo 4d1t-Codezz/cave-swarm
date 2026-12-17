@@ -68,6 +68,7 @@ function marks(t, riding) { // people, warm spots, and the tunnels you could bri
   }
   if (riding >= 0 && !guide.on) for (const o of (S.buf[S.buf.length - 1]?.drones[riding]?.opts || [])) { // the ridden drone's short list
     if (!o.pick) glow.dot(o.at, 16, o.by >= 0 ? grey : bone, -0.6); const far = `${Math.round(o.cost)} m`, much = o.gain === undefined ? '' : o.gain > 1500 ? ', looks big' : o.gain > 400 ? ', some new cave' : ', not much there'; label(o.at, o.pick ? `Going here: ${far}${much}` : o.by >= 0 ? `Drone ${o.by + 1} is taking this` : far + much, o.pick ? '#ffffff' : o.by >= 0 ? '#8f8d87' : '#c9c6be'); }
+  const adv = riding >= 0 && !guide.on && S.buf[S.buf.length - 1]?.drones[riding]?.advice; if (adv) { glow.dot(adv.at, 22, amber, -0.7); label(adv.at, adv.kind === 2 ? 'The auction said: take the news back' : adv.kind === 1 ? 'The auction said: check this warm spot' : 'The auction said: go here', '#ffc67a'); } // where the trained network went its own way
   if (!guide.on && riding < 0 && t > 1) label([S.start[0], S.start[1], S.start[2] + 1.2], 'Base', '#e9e6df');
   if (S.tool === 'cave') { const L = weakOpen(), k = S.mouse ? nearest(L, ...S.mouse, 40) : -1; L.forEach((p, i) => { if (p) glow.dot(p, i === k ? 38 : 17, i === k ? red : bone, i === k ? -1 : -0.6); }); }
   for (const f of S.fallen) { const a = t - f.t; if (a < 0) continue; if (a < 1.4) glow.dot(f.at, 30 + 150 * a, red, -(1 - a / 1.4)); if (riding < 0) { glow.dot(f.at, 20, red, -0.8); label(f.at, f.seen ? 'Collapsed' : 'Collapsed. No drone has seen it yet', '#ff9a8c'); } }
