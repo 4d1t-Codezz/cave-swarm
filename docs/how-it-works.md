@@ -1,6 +1,6 @@
 # How it works, in plain language
 
-Covers what exists now (steps 1 to 3). Updated as parts are added.
+Covers what exists now (steps 1 to 4). Updated as parts are added.
 
 **The opening.** Six steps before the full run, each one idea: the laser, choosing where to go, rock blocking radio, trading maps, telling a person from a warm rock, and nobody being in charge. It is the same simulation and the same drone code as the full run. The opening only decides when drones launch and when time pauses, so it can stop at a good moment. It always uses cave 44, picked because two drones lose contact, meet again and find someone quickly there. Every number is counted from the run. "How it works" reopens it.
 
@@ -10,15 +10,26 @@ Covers what exists now (steps 1 to 3). Updated as parts are added.
 
 **Each drone's own map.** Space is split into 1 metre boxes, each one unknown, free or rock. Beams that pass through a box mark it free. Three hits mark it rock.
 
-**Where to go next ("frontier exploration").** A frontier is a free box next to an unknown one, so it is the edge of what the drone knows. The drone groups frontiers into openings and finds the cheapest safe route to each. Once a second it picks one. How it picks is the interesting part, and there are five versions to compare:
+**Where to go next ("frontier exploration").** A frontier is a free box next to an unknown one, so it is the edge of what the drone knows. The drone groups frontiers into openings and finds the cheapest safe route to each. Once a second it picks one. How it picks is the interesting part, and there are six versions to compare:
 
 1. *Every drone for itself.* The nearest opening, ignoring where teammates are going.
 2. *Nearest free opening.* The nearest one no teammate has claimed by radio.
 3. *Biggest promise ("information gain").* From each opening it looks out in 120 directions through its own map and adds up the blank space before any known rock. That is a guess at how much new cave it would see. A big guess is worth a longer trip.
 4. *Auction.* Drones in radio contact send each other their ten best scores. Each one then works through the same list: best bid first, that drone gets that opening, openings close by lose value, next. They all do the same sum, so they agree without a boss. Out of contact, two can still pick the same place.
 5. *Auction with a messenger.* A map is no use if it never gets out. So "take the news back to the base" is one more job in the auction. It is worth more the more unreported map a drone is carrying, and a lot more if it knows of a person. Drones pass on what the base has already been told, so two do not carry the same news if they have been in touch.
+6. *Trained by practice.* The same list of jobs, but a small neural network has the last word. See the next part.
 
 Ride along with a drone to see its short list: the openings it is weighing up, how far each one is, and which ones a teammate has taken.
+
+**How the trained one learned.** Nobody told it what a good decision is. It flew practice missions, and decisions that led to the base learning the cave sooner, or to people being reported, became a little more likely. This is called reinforcement learning.
+
+- *What it decides.* Once every few seconds, a drone makes a short list of at most 12 jobs: up to ten openings, the nearest warm spot worth checking, and taking the news back. The network gives each job a score and the drone takes the best. It does not steer the drone. Flying, mapping, radio and battery checks are the same code as for every other method.
+- *What it knows.* For each job: how far it is, how much new cave it might show, how far it is from home, and what the auction would pick. Plus the drone's own battery and unreported news, and what it last heard from each teammate. All of that comes from the drone's own map and radio.
+- *It starts from the auction.* Before any practice it copies the auction's choice. Practice teaches it when to disagree. While riding along, an orange ring shows what the auction said whenever the network chose something else.
+- *Where it practised.* The full simulation is too slow to learn in, so there is a fast copy of it on the graphics card. It flies 320 caves at once, with each cave reduced to about 950 linked spots. The network used here flew about 261 days' worth of missions in 35 minutes.
+- *Its size.* About 22,000 numbers, small enough to run in the browser for all six drones.
+
+*Longer was not better.* After 60 minutes it was better in the fast copy but worse in the full simulation, so it had begun to learn quirks of the simplified world. The version used was picked on practice caves, before the test caves were flown. Letting drones wait in place as a radio link was also tried. It did not help and was removed.
 
 **Talking.** Radio works up to 60 m and through at most 2 m of rock. In contact, two drones compare notes and send only the map pieces the other lacks. A drone can also pass on what it heard from a third. Out of contact, they can waste time exploring the same place.
 
