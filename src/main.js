@@ -110,7 +110,7 @@ function frame(now) {
   if (now - said > 200) { said = now; b.drones.forEach((D, j) => { drones[j].bat.value = D.charge; drones[j].row.classList.toggle('low', D.charge < 0.2); drones[j].row.classList.toggle('down', !!D.down); }); $('#got').textContent = `${Math.max(S.seen, S.found)} of ${S.missing}`; $('#knows').textContent = S.seen ? `base knows about ${S.found}` : ''; b.drones.forEach((D, j) => { const w = status(D); if (w !== drones[j].said) drones[j].txt.textContent = drones[j].said = w; }); const p = S.cov * 100; $('#pct').textContent = (p > 99.9 ? 100 : Math.floor(p)) + '%'; $('#clock').textContent = `${Math.floor(Math.min(t, end) / 60)}:${String(Math.floor(Math.min(t, end) % 60)).padStart(2, '0')}`; if (S.done !== S.wasDone) { S.wasDone = S.done; speak(); } }
 }
 const q = new URLSearchParams(location.search), first = +q.get('seed') || 4;
-const guide = makeGuide({ S, LINEAR, rib, glow, cam, drones, start: () => newCave(44, true), stage: n => W.postMessage({ stage: n }), leave: () => { for (const b of $('#speeds').children) if (b.dataset.s === '1') b.click(); newCave(first); } });
+const guide = makeGuide({ S, LINEAR, rib, glow, cam, drones, start: () => newCave(77, true), stage: n => W.postMessage({ stage: n }), leave: () => { for (const b of $('#speeds').children) if (b.dataset.s === '1') b.click(); newCave(first); } });
 $('#how').onclick = () => guide.open();
 const compare = makeCompare({ current: () => S.way, pause: on => W.postMessage({ paused: on || S.paused }), watch: k => { S.way = k; newCave(S.seed); } }); $('#way').onclick = () => { arm(null); compare.open(); };
 const app = window.app = { guide, compare, S, view, cam, cloud, post, R, W, ride, newCave, THREE, skip: t => W.postMessage({ skip: t }) };

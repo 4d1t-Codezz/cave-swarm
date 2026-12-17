@@ -2,11 +2,11 @@
 import * as THREE from 'three';
 import lesson from './training.json';
 import { WINNER } from './compare.js';
-const $ = q => document.querySelector(q), num = v => Math.round(v).toLocaleString('en-US'), words = ['no', 'one', 'two', 'three', 'four', 'five', 'six'];
+const $ = q => document.querySelector(q), num = v => Math.round(v).toLocaleString('en-US'), words = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven'];
 const white = new THREE.Color(1, 1, 1), red = new THREE.Color('#ff5340'), amber = new THREE.Color('#ffb347'), P = new THREE.Vector3();
 
 const STEPS = [
-  { h: 'Six drones. Five missing people. No map.', p: 'The cave is pitch black, the drones have never been here, and nobody is steering them. Before the full run, six short steps show what that takes. Each one is the real simulation, running live.', next: 'Show me' },
+  { h: 'Six drones. Five missing people. No map.', p: 'The cave is pitch black, the drones have never been here, and nobody is steering them. Before the full run, seven short steps show what that takes. Each one is the real simulation, running live.', next: 'Show me' },
   { h: 'A drone starts out knowing nothing', p: 'Its only way to see is a spinning laser. Every dot is one beam hitting rock, and those dots are all it has to work with.',
     n: i => `${num(i.hits)} hits so far. It knows ${i.part < 0.01 ? 'less than 1' : Math.floor(i.part * 100)}% of this cave.` },
   { h: 'It has to choose where to go', p: 'Each ring is a place where its map runs out. It plans a safe route to every one, weighs the trip against how much new cave it might show, and commits. Then it does that again every second.',
@@ -22,7 +22,7 @@ const STEPS = [
 ];
 if (WINNER === 'trained') STEPS.push({ h: 'And they learned by practising', p: `The auction is a rule a person wrote. Each drone also carries a small neural network that hears the auction’s advice and then decides for itself. It learned by flying ${num(lesson.days)} days’ worth of missions in a fast copy of this world, in ${lesson.caves} other caves.`, curve: true,
   n: i => i.votes?.n ? `In the last few seconds the six made ${num(i.votes.n)} decisions and went against the auction in ${num(i.votes.own)}.` : 'Watching them decide.' });
-STEPS.at(-1).next = 'Start the full run'; const END = STEPS.length - 1;
+STEPS.at(-1).next = 'Start the full run'; const END = STEPS.length - 1; STEPS[0].p = STEPS[0].p.replace('seven short', `${words[END]} short`);
 function curve() { // how practice paid off, from the training log
   const L = lesson.points, W = 420, H = 104, top = 12, lo = Math.min(...L.map(p => p[1])) - 4, hi = Math.max(lesson.auction, ...L.map(p => p[1])) + 4, X = d => d / L.at(-1)[0] * W, Y = v => top + (hi - v) / (hi - lo) * (H - top), y0 = Y(lesson.auction), tail = L.slice(-5).reduce((a, p) => a + p[1], 0) / Math.min(5, L.length);
   return `<figcaption>Seconds until the base knows 90% of a practice cave</figcaption><svg viewBox="0 0 ${W} ${H + 24}" role="img" aria-label="It falls from ${Math.round(lesson.auction)} seconds with the auction rule to about ${Math.round(tail)} after training."><path d="M0 ${y0}H${W}" stroke="#8f8d87" stroke-dasharray="4 5"/><path d="M${L.map(p => X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1)).join('L')}" fill="none" stroke="#e9e6df" stroke-width="2" stroke-linejoin="round"/><text x="${W}" y="${y0 + 17}" text-anchor="end">Auction rule: ${Math.round(lesson.auction)} s</text><text x="${W}" y="${Y(tail) - 16}" text-anchor="end" class="on">With practice: ${Math.round(tail)} s</text><text x="0" y="${H + 20}">First day</text><text x="${W}" y="${H + 20}" text-anchor="end">${num(lesson.days)} days of flying</text></svg>`;

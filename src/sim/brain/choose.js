@@ -32,4 +32,4 @@ const auction = (list, b, t, mine) => {
 // 5. Messenger: the same auction with one more job on the list, taking news back into radio range of the base (errand() in brain.js).
 // 6. Trained: a neural network that takes the auction's choice as advice (trained.js).
 export const METHODS = { solo, nearest, info, auction, messenger: auction, trained: trained(auction) };
-export const BEST = 'messenger'; // the default: won the comparison on caves 501 to 540, by the rule written down in bench/PLAN.md
+export const BEST = 'trained'; // the default: won the comparison on caves 601 to 640, by the rule written down in bench/PLAN.md

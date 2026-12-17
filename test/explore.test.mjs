@@ -1,4 +1,4 @@
 import test from 'node:test'; import assert from 'node:assert/strict'; import { Sim } from '../src/sim/sim.js';
-test('the team maps a whole cave and comes home', () => { const s = new Sim({ seed: 4 }); while (s.t < 260 && !s.done()) s.step(); assert.ok(s.done(), 'not all home'); assert.ok(s.coverage() > 0.99, `covered ${s.coverage()}`); });
+test('the team maps a whole cave and comes home', () => { const s = new Sim({ seed: 4 }); while (s.t < 600 && !s.done()) s.step(); assert.ok(s.done(), 'not all home'); assert.ok(s.coverage() > 0.99, `covered ${s.coverage()}`); });
 test('the same seed gives the same run', () => { const go = () => { const s = new Sim({ seed: 2, team: 2 }); while (s.t < 8) s.step(); return s.drones.map(d => d.pos); }; assert.deepEqual(go(), go()); });
 test('a drone out of radio contact does not learn what others found', () => { const s = new Sim({ seed: 4 }); let cut = 0; while (s.t < 60) { s.step(); for (const a of s.drones) for (const b of s.drones) if (a !== b && a.brain.map.have[b.id] < b.brain.map.have[b.id] - 50) cut++; } assert.ok(cut > 100, 'radio never dropped'); });

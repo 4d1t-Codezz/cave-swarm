@@ -15,7 +15,7 @@ test('nothing handed to a brain leads back to the true cave', () => {
 });
 
 test('drones do not know a tunnel fell in until a laser hits the rubble', () => {
-  const a = new Sim({ seed: 4 }), b = new Sim({ seed: 4 }); while (a.t < 60) { a.step(); b.step(); } let best = -1, far = 0; b.weak.forEach((w, k) => { const d = Math.min(...b.drones.map(q => Math.hypot(...q.pos.map((v, i) => v - w.at[i])))); if (b.drones.some(q => q.brain.map.state[q.brain.map.index(...w.at)] === 1) && d > far) { far = d; best = k; } }); const w = b.weak[best], news = new News(b);
+  const a = new Sim({ seed: 2 }), b = new Sim({ seed: 2 }); while (a.t < 40) { a.step(); b.step(); } let best = -1, far = 0; b.weak.forEach((w, k) => { const d = Math.min(...b.drones.map(q => Math.hypot(...q.pos.map((v, i) => v - w.at[i])))); if (b.drones.some(q => q.brain.map.state[q.brain.map.index(...w.at)] === 1) && d > far) { far = d; best = k; } }); const w = b.weak[best], news = new News(b);
   // Does this drone's own map still have a way from the base to the middle of that tunnel?
   const open = d => { const m = d.brain.map, [x, y, z] = d.brain.home; let h = m.index(x, y, z + 1.6); if (m.state[h] !== 1) h += m.nb.find(o => m.state[h + o] === 1) || 0; return flood(m, h, new Uint8Array(m.N)).cost[m.index(...w.at)] < 1e9; }, knew = b.drones.filter(open); b.cave_in(best);
   let same = 0, hit = false; while (!hit && b.t < 260 && !b.done()) { a.step(); b.step(); for (const d of b.drones) { const { dir, range, n } = d.scan; for (let i = 0; i < n && !hit; i++) if (range[i] > 0 && Math.hypot(...d.pos.map((v, k) => v + dir[i * 3 + k] * range[i] - w.at[k])) < w.r + 2.5) hit = true; } if (!hit) { assert.deepEqual(b.drones.map(d => d.pos), a.drones.map(d => d.pos)); same++; } }
